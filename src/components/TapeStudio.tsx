@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   AlertTriangle,
-  CassetteTape,
   Check,
   Combine,
   Globe2,
@@ -17,8 +16,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api } from '../api';
+import MediaIcon from './MediaIcon';
 import type {
   LookupCandidate,
+  MediaKind,
   TapeAnalysis,
   TapePlanState,
   TapeSegmentEdit,
@@ -31,11 +32,13 @@ import {
   confidenceLabel,
   fieldsFromCandidate,
   formatDuration,
+  MEDIA_KINDS,
   pluralize,
   stripExtension,
 } from '../lib/metadata';
 
 interface TapeStudioProps {
+  mediaKind: MediaKind;
   scanId: string;
   tapes: Track[];
   savedPlans: Record<string, TapePlanState>;
@@ -50,7 +53,7 @@ const DEFAULT_PARAMS = { sensitivity: 3, minGap: 1.2, minTrack: 6 };
 const GAP_CHOICES = [0.8, 1.2, 2.0, 3.0];
 const SENSITIVITY_CHOICES: Array<{ value: number; label: string; hint: string }> = [
   { value: 2, label: 'Fewer songs', hint: 'Only splits at very quiet gaps' },
-  { value: 3, label: 'Balanced', hint: 'Good for most tapes' },
+  { value: 3, label: 'Balanced', hint: 'Good for most recordings' },
   { value: 5, label: 'More songs', hint: 'Also splits at quieter pauses' },
 ];
 
@@ -112,13 +115,13 @@ function missingFields(segment: TapeSegmentEdit): string[] {
   return missing;
 }
 
-function planSummary(track: Track, plan?: TapePlanState): { label: string; tone: 'amber' | 'moss' | 'muted' | 'blue'; open: boolean } {
+function planSummary(plan: TapePlanState | undefined, singular: string): { label: string; tone: 'amber' | 'moss' | 'muted' | 'blue'; open: boolean } {
   if (!plan) return { label: 'Not set up yet', tone: 'amber', open: true };
   const included = plan.segments.filter((segment) => segment.included);
   const unanswered = included.some((segment) => missingFields(segment).length > 0);
   if (included.length > 0) {
     return {
-      label: plan.keepOriginal ? `Split into ${pluralize(included.length, 'song')} + full tape` : `Split into ${pluralize(included.length, 'song')}`,
+      label: plan.keepOriginal ? `Split into ${pluralize(included.length, 'song')} + full ${singular}` : `Split into ${pluralize(included.length, 'song')}`,
       tone: unanswered ? 'amber' : 'moss',
       open: unanswered,
     };
@@ -128,6 +131,7 @@ function planSummary(track: Track, plan?: TapePlanState): { label: string; tone:
 }
 
 export default function TapeStudio({
+  mediaKind,
   scanId,
   tapes,
   savedPlans,
@@ -137,6 +141,7 @@ export default function TapeStudio({
   onDirtyChange,
   notify,
 }: TapeStudioProps) {
+  const info = MEDIA_KINDS[mediaKind];
   const tapeById = useMemo(() => new Map(tapes.map((track) => [track.id, track])), [tapes]);
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     if (initialTrackId && tapes.some((track) => track.id === initialTrackId)) return initialTrackId;
@@ -285,7 +290,7 @@ export default function TapeStudio({
 
   const selectTape = (trackId: string) => {
     if (trackId === selectedId) return;
-    if (dirty && !window.confirm('You have unsaved changes for this tape. Switch to another tape and lose them?')) return;
+    if (dirty && !window.confirm(`You have unsaved changes for this ${info.singular}. Switch to another recording and lose them?`)) return;
     void loadTrack(trackId);
   };
 
@@ -335,9 +340,9 @@ export default function TapeStudio({
       setDirty(true);
       setLookupFor(null);
       if (result.segments.length === 1) {
-        notify('No clear quiet gap was found. The whole tape is shown as one song. You can lower the gap setting or split at the cursor.', 'info');
+        notify(`No clear quiet gap was found. The whole ${info.singular} is shown as one song. You can lower the gap setting or split at the cursor.`, 'info');
       } else {
-        notify(`Found ${pluralize(result.segments.length, 'song')} on this tape.`, 'success');
+        notify(`Found ${pluralize(result.segments.length, 'song')} on this ${info.singular}.`, 'success');
       }
     } catch (err) {
       if (!mountedRef.current) return;
@@ -349,7 +354,7 @@ export default function TapeStudio({
 
   const resetDraft = () => {
     if (!draft || !selectedTrack) return;
-    if (!window.confirm('Discard your unsaved changes to this tape?')) return;
+    if (!window.confirm(`Discard your unsaved changes to this ${info.singular}?`)) return;
     void loadTrack(selectedTrack.id);
   };
 
@@ -399,7 +404,7 @@ export default function TapeStudio({
     if (!draft || !selectedTrack) return;
     const included = draft.segments.filter((segment) => segment.included);
     if (included.length === 0 && !draft.keepOriginal) {
-      setError('Tick at least one song to include, or turn on “Also keep the full tape”.');
+      setError(`Tick at least one song to include, or turn on “${info.keepFullLabel}”.`);
       return;
     }
     const incomplete = included.filter((segment) => missingFields(segment).length > 0);
@@ -540,15 +545,15 @@ export default function TapeStudio({
       <div className="view tape-view">
         <header className="page-header">
           <div>
-            <span className="eyebrow">Tape Studio</span>
-            <h1>Turn old tapes into songs.</h1>
-            <p>Muzer can split long tape recordings into separate songs, with a name and artist for each one.</p>
+            <span className="eyebrow">{info.studioLabel}</span>
+            <h1>{info.title}</h1>
+            <p>Muzer can split a long {info.recordingLabel} into separate songs, with a name and artist for each one.</p>
           </div>
         </header>
         <div className="panel empty-state empty-state--large">
-          <span className="empty-state__icon empty-state__icon--soft"><CassetteTape size={26} aria-hidden="true" /></span>
-          <h2>No tape recordings found in this folder</h2>
-          <p>Muzer looks for long recordings, and for files or folders with tape, cassette, reel or side A / B in the name. Add your tape captures to the music folder, then scan again.</p>
+          <span className="empty-state__icon empty-state__icon--soft"><MediaIcon kind={mediaKind} size={26} aria-hidden /></span>
+          <h2>{info.emptyTitle}</h2>
+          <p>{info.emptyText}</p>
         </div>
       </div>
     );
@@ -558,9 +563,9 @@ export default function TapeStudio({
     <div className="view tape-view">
       <header className="page-header page-header--tapes">
         <div>
-          <span className="eyebrow">Tape Studio</span>
-          <h1>Turn old tapes into songs.</h1>
-          <p>Listen, check the quiet gaps, and give every song a name. Muzer cuts each song into its own tagged track when you make the clean copy. Your recordings are only read.</p>
+          <span className="eyebrow">{info.studioLabel}</span>
+          <h1>{info.title}</h1>
+          <p>{info.intro}</p>
         </div>
         {draft && selectedTrack && (
           <button type="button" className="button button--primary" onClick={savePlan}>
@@ -573,20 +578,20 @@ export default function TapeStudio({
       {!tapeToolsAvailable && (
         <div className="inline-alert" role="alert">
           <AlertTriangle size={18} aria-hidden="true" />
-          <span>Tape tools need FFmpeg. Install FFmpeg or run “npm install” again so the bundled copy is available. Then restart Muzer.</span>
+          <span>Recording tools need FFmpeg. Install FFmpeg or run “npm install” again so the bundled copy is available. Then restart Muzer.</span>
         </div>
       )}
 
       <div className="tape-layout">
-        <aside className="tape-list" aria-label="Tape recordings">
+        <aside className="tape-list" aria-label={info.collectionLabel}>
           <div className="tape-list__head">
-            <span className="eyebrow">Tape recordings</span>
+            <span className="eyebrow">{info.collectionLabel}</span>
             <span className="count-pill">{tapes.length}</span>
           </div>
           <div className="tape-list__items">
             {tapes.map((track) => {
               const plan = savedPlans[track.id];
-              const summary = planSummary(track, plan);
+              const summary = planSummary(plan, info.singular);
               const active = track.id === selectedId;
               return (
                 <button
@@ -596,7 +601,7 @@ export default function TapeStudio({
                   onClick={() => selectTape(track.id)}
                   aria-current={active ? 'true' : undefined}
                 >
-                  <span className="tape-card__icon"><CassetteTape size={21} aria-hidden="true" /></span>
+                  <span className="tape-card__icon"><MediaIcon kind={mediaKind} size={21} aria-hidden /></span>
                   <span className="tape-card__body">
                     <strong>{tapeTitle(track)}</strong>
                     <span className="tape-card__meta">
@@ -614,11 +619,11 @@ export default function TapeStudio({
           </div>
           <p className="tape-list__hint">
             <Info size={14} aria-hidden="true" />
-            <span>Muzer spots long recordings, and files with “tape”, “cassette”, “reel” or “side A / B” in the name.</span>
+            <span>{info.hint}</span>
           </p>
         </aside>
 
-        <section className="tape-main" aria-label="Tape details">
+        <section className="tape-main" aria-label={`${info.studioLabel} details`}>
           {selectedTrack && (
             <div className="tape-title-row">
               <div>
@@ -660,7 +665,7 @@ export default function TapeStudio({
                     onClick={() => void playFullTape()}
                   >
                     {playing && playScope === 'full' ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
-                    {playing && playScope === 'full' ? 'Pause tape' : 'Play tape'}
+                    {playing && playScope === 'full' ? info.pauseLabel : info.playLabel}
                   </button>
                   <span className="tape-clock" aria-live="off">
                     <strong>{formatDuration(playhead)}</strong>
@@ -682,7 +687,7 @@ export default function TapeStudio({
                   className="tape-wave"
                   role="slider"
                   tabIndex={0}
-                  aria-label="Tape waveform. Click to move the playhead."
+                  aria-label="Recording waveform. Click to move the playhead."
                   aria-valuemin={0}
                   aria-valuemax={Math.round(duration * 10) / 10}
                   aria-valuenow={Math.round(playhead * 10) / 10}
@@ -735,7 +740,7 @@ export default function TapeStudio({
                 <div className="tape-legend">
                   <span><i className="tape-legend__swatch tape-legend__swatch--song" /> Song in the clean copy</span>
                   <span><i className="tape-legend__swatch tape-legend__swatch--quiet" /> Song left out</span>
-                  <span><i className="tape-legend__swatch tape-legend__swatch--gap" /> Quiet gap or tape hiss</span>
+                  <span><i className="tape-legend__swatch tape-legend__swatch--gap" /> {info.gapLegend}</span>
                 </div>
               </div>
 
@@ -746,7 +751,7 @@ export default function TapeStudio({
                     <p>
                       {analysis.segments.length > 1
                         ? `Found ${pluralize(analysis.segments.length, 'song')}. The gaps are about ${Math.max(0, Math.round(analysis.contrastDb))} dB quieter than the music.`
-                        : `No clear gap was found at these settings, so the tape is shown as one song. Lower the shortest gap, or split at the playhead.`}
+                        : `No clear gap was found at these settings, so the ${info.singular} is shown as one song. Lower the shortest gap, or split at the playhead.`}
                     </p>
                   </div>
                   <button type="button" className="button button--secondary button--small" onClick={() => void runDetect()} disabled={analyzing}>
@@ -795,7 +800,7 @@ export default function TapeStudio({
                   />
                   <span aria-hidden="true"><Check size={13} strokeWidth={3} /></span>
                   <span className="tape-switch__text">
-                    <strong>Also keep the full tape as one file</strong>
+                    <strong>{info.keepFullLabel}</strong>
                     <em>The original recording is copied into the clean copy as well as the separate songs.</em>
                   </span>
                 </label>
@@ -807,15 +812,15 @@ export default function TapeStudio({
                   />
                   <span aria-hidden="true"><Check size={13} strokeWidth={3} /></span>
                   <span className="tape-switch__text">
-                    <strong>Reduce tape hiss in the new songs</strong>
-                    <em>Applies gentle noise reduction and a soft fade in and out to each cut song. Your recording is not changed.</em>
+                    <strong>{info.cleanupLabel}</strong>
+                    <em>{info.cleanupHint}</em>
                   </span>
                 </label>
               </div>
 
               <div className="tape-segments-head">
                 <div>
-                  <span className="eyebrow">Songs on this tape</span>
+                  <span className="eyebrow">{info.songsOnLabel}</span>
                   <h3>
                     {includedCount === 0
                       ? draft.keepOriginal ? 'No separate songs ticked' : 'No songs ticked yet'
@@ -866,7 +871,7 @@ export default function TapeStudio({
                             className="button button--tiny button--secondary"
                             onClick={() => mergeWithNext(segment.id)}
                             disabled={index === draft.segments.length - 1}
-                            title={index === draft.segments.length - 1 ? 'This is the last song on the tape' : 'Join this song with the one after it'}
+                            title={index === draft.segments.length - 1 ? 'This is the last song in this recording' : 'Join this song with the one after it'}
                           >
                             <Combine size={13} aria-hidden="true" />
                             Merge with next
@@ -970,9 +975,9 @@ export default function TapeStudio({
                   <Sparkles size={18} aria-hidden="true" />
                   <span>
                     {includedCount > 0
-                      ? `${pluralize(includedCount, 'song')} from this tape will be cut as new ${selectedTrack.lossless ? 'FLAC' : 'MP3'} files with their own tags.`
+                      ? `${pluralize(includedCount, 'song')} from this ${info.singular} will be cut as new ${selectedTrack.lossless ? 'FLAC' : 'MP3'} files with their own tags.`
                       : 'The full recording will be copied to the clean copy as it is.'}
-                    {draft.cleanup && includedCount > 0 ? ' Hiss reduction is on.' : ''}
+                    {draft.cleanup && includedCount > 0 ? ` ${info.cleanupOn}` : ''}
                   </span>
                 </div>
                 <div className="tape-save-bar__buttons">

@@ -1607,7 +1607,12 @@ img {
   width: 254px;
   flex: 0 0 254px;
   height: 100vh;
-  overflow: hidden;
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(25, 40, 66, 0.25) transparent;
   padding: 26px 16px 18px;
   display: flex;
   flex-direction: column;
@@ -1635,6 +1640,7 @@ img {
   position: relative;
   z-index: 1;
   min-height: 0;
+  flex-shrink: 0;
 }
 
 .sidebar__brand {
@@ -1789,6 +1795,7 @@ img {
 .sidebar__bottom {
   position: relative;
   z-index: 1;
+  flex-shrink: 0;
 }
 
 .sidebar__note {
@@ -4987,14 +4994,10 @@ input:focus-visible + .radio-mark {
     order: 4;
     flex: 1 0 100%;
     flex-direction: row;
+    flex-wrap: wrap;
     gap: 5px;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scrollbar-width: none;
-  }
-
-  .sidebar__nav::-webkit-scrollbar {
-    display: none;
+    overflow: visible;
+    padding-bottom: 0;
   }
 
   .nav-item {
@@ -5013,6 +5016,11 @@ input:focus-visible + .radio-mark {
   .sidebar__bottom {
     order: 2;
     margin-left: auto;
+    max-width: 100%;
+  }
+
+  .sidebar__utility {
+    justify-content: flex-end;
   }
 
   .sidebar__note {

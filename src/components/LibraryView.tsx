@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowUpDown,
-  CassetteTape,
   Check,
   FileAudio,
   Globe2,
@@ -15,14 +14,17 @@ import {
   X,
 } from 'lucide-react';
 import CoverArt from './CoverArt';
-import type { ScanResult, TapePlanState, Track, ViewName } from '../types';
+import MediaIcon from './MediaIcon';
+import type { MediaKind, ScanResult, TapePlanState, Track, ViewName } from '../types';
 import {
+  captureKindOf,
   displayArtist,
   displayTitle,
   formatBitrate,
   formatBytes,
   formatDuration,
   infoMessages,
+  MEDIA_KINDS,
   pluralize,
   searchableText,
   stripExtension,
@@ -43,7 +45,7 @@ interface LibraryViewProps {
   includedSegmentCount: number;
   tapePlans: Record<string, TapePlanState>;
   onOpenTrack: (trackId: string) => void;
-  onOpenTape: (trackId: string) => void;
+  onOpenTape: (trackId: string, kind?: MediaKind) => void;
   onToggleIncluded: (trackId: string, included: boolean) => void;
   onAutoFill: () => void;
   onOpenLookup: () => void;
@@ -262,7 +264,7 @@ export default function LibraryView({
                 state={stateById[track.id]}
                 included={includedIds.has(track.id)}
                 tapePlan={tapePlans[track.id]}
-                onOpen={() => (track.tapeCandidate ? onOpenTape(track.id) : onOpenTrack(track.id))}
+                onOpen={() => (track.tapeCandidate ? onOpenTape(track.id, captureKindOf(track)) : onOpenTrack(track.id))}
                 onToggle={(checked) => onToggleIncluded(track.id, checked)}
               />
             ))
@@ -278,7 +280,7 @@ export default function LibraryView({
             <Check size={14} aria-hidden="true" />
             <strong>{totalIncludedCount}</strong> in the clean copy
             {includedSegmentCount > 0
-              ? <> · {pluralize(includedSegmentCount, 'song')} cut from tapes</>
+              ? <> · {pluralize(includedSegmentCount, 'song')} cut from recordings</>
               : <> · about {formatBytes(includedBytes)}</>}
             {editedCount > 0 && <> · {pluralize(editedCount, 'edit')} saved</>}
           </span>
@@ -308,16 +310,19 @@ function TrackRow({ track, state, included: baseIncluded, tapePlan, onOpen, onTo
   const split = splitSegments.length > 0 ? tapePlan : undefined;
   const included = split ? Boolean(split.keepOriginal) : baseIncluded;
   const attention = included && state.needsAttention;
+  const captureInfo = track.tapeCandidate ? MEDIA_KINDS[captureKindOf(track)] : null;
+  const captureName = captureInfo?.singular ?? 'recording';
+  const actionLabel = captureInfo ? captureInfo.openAction : attention ? 'Fix' : 'Edit';
 
   let detailText = '';
   if (split) {
-    detailText = `${split.keepOriginal ? 'Full tape kept as well' : 'Original tape stays out; its songs go in'}${split.keepOriginal && attention ? ' · The full tape still needs details' : ''}`;
+    detailText = `${split.keepOriginal ? `Full ${captureName} kept as well` : `Original ${captureName} stays out; its songs go in`}${split.keepOriginal && attention ? ` · The full ${captureName} still needs details` : ''}`;
   } else if (!included) {
     detailText = warnings.length ? `Left out · ${warnings[0]}` : 'Left out of the clean copy';
   } else if (warnings.length) {
-    detailText = `${track.tapeCandidate ? 'Tape capture · ' : ''}${warnings.slice(0, 2).join(' · ')}`;
-  } else if (track.tapeCandidate) {
-    detailText = 'Tape capture · open Tape Studio to split it into songs';
+    detailText = `${captureInfo ? `${captureInfo.badgeLabel} · ` : ''}${warnings.slice(0, 2).join(' · ')}`;
+  } else if (captureInfo) {
+    detailText = `${captureInfo.badgeLabel} · open ${captureInfo.studioLabel} to split it into songs`;
   } else if (optional.length) {
     detailText = `Optional: ${optional.join(', ')}`;
   } else {
@@ -349,7 +354,7 @@ function TrackRow({ track, state, included: baseIncluded, tapePlan, onOpen, onTo
           className="check-control"
           title={
             split
-              ? split.keepOriginal ? 'The full tape is kept as well as its songs' : 'Only the split songs go in the clean copy. Change this in Tape Studio.'
+              ? split.keepOriginal ? `The full ${captureName} is kept as well as its songs` : `Only the split songs go in the clean copy. Change this in ${captureInfo?.studioLabel ?? 'the studio'}.`
               : included ? 'Included in the clean copy' : 'Left out of the clean copy'
           }
         >
@@ -396,14 +401,14 @@ function TrackRow({ track, state, included: baseIncluded, tapePlan, onOpen, onTo
         <div className="badge-row">
           {split && (
             <span className="badge badge--blue">
-              <CassetteTape size={12} aria-hidden="true" />
-              Split into {pluralize(splitSegments.length, 'song')}{split.keepOriginal ? ' + full tape' : ''}
+              <MediaIcon kind={captureKindOf(track)} size={12} aria-hidden />
+              Split into {pluralize(splitSegments.length, 'song')}{split.keepOriginal ? ` + full ${captureName}` : ''}
             </span>
           )}
           {!split && !included && <span className="badge badge--muted">Not in clean copy</span>}
           {included && attention && <span className="badge badge--amber">Needs details</span>}
           {included && !attention && !split && <span className="badge badge--moss">Looks good</span>}
-          {!split && track.tapeCandidate && <span className="badge badge--muted"><CassetteTape size={12} aria-hidden="true" /> Tape recording</span>}
+          {!split && track.tapeCandidate && captureInfo && <span className="badge badge--muted"><MediaIcon kind={captureKindOf(track)} size={12} aria-hidden /> {captureInfo.badgeLabel}</span>}
           {track.drmProtected && (
             <span className="badge badge--amber" title={track.drmReason || 'DRM-protected M4P. Use a DRM-free copy for conversion.'}>
               <Lock size={12} aria-hidden="true" /> Protected M4P
@@ -422,9 +427,9 @@ function TrackRow({ track, state, included: baseIncluded, tapePlan, onOpen, onTo
           type="button"
           className={`button button--tiny ${attention ? 'button--clay' : 'button--secondary'}`}
           onClick={onOpen}
-          aria-label={`${track.tapeCandidate ? 'Open tape' : attention ? 'Fix' : 'Edit'} ${title}`}
+          aria-label={`${actionLabel} ${title}`}
         >
-          {track.tapeCandidate ? 'Open tape' : attention ? 'Fix' : 'Edit'}
+          {actionLabel}
         </button>
       </div>
     </div>

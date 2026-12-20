@@ -533,6 +533,132 @@ try {
   assert.equal((await postJson(base2, '/api/catalog/open', {})).status, 404);
   console.log('ok  multi-root streaming, export, root protection and root removal work');
 
+  // ---------- CD and Vinyl/Records captures share the splitting studio ----------
+  const mediaRoot = path.join(tmpRoot, 'Media Captures');
+  await fsp.mkdir(path.join(mediaRoot, 'CDs'), { recursive: true });
+  await fsp.mkdir(path.join(mediaRoot, 'Vinyl'), { recursive: true });
+  await fsp.copyFile(path.join(DEMO_DIR, 'Tapes', 'Tape 1 - Side A.mp3'), path.join(mediaRoot, 'CDs', 'CD 1 - Live Mix.mp3'));
+  await fsp.copyFile(path.join(DEMO_DIR, 'Tapes', 'Tape 2 - Side A.mp3'), path.join(mediaRoot, 'Vinyl', 'Record 1 - Side A.mp3'));
+  const mediaScanData = await runScanData(base2, { paths: [mediaRoot] });
+  const mediaScan = mediaScanData.result;
+  assert.equal(mediaScan.stats.totalFiles, 2);
+  assert.equal(mediaScan.stats.tapeCandidates, 0);
+  assert.equal(mediaScan.stats.cdCandidates, 1);
+  assert.equal(mediaScan.stats.vinylCandidates, 1);
+  const cdCapture = findTrack(mediaScan, 'CDs/CD 1 - Live Mix.mp3');
+  const vinylCapture = findTrack(mediaScan, 'Vinyl/Record 1 - Side A.mp3');
+  assert.equal(cdCapture.mediaKind, 'cd');
+  assert.equal(vinylCapture.mediaKind, 'vinyl');
+  assert.equal(cdCapture.tapeCandidate, true);
+  assert.equal(vinylCapture.tapeCandidate, true);
+  assert.equal(cdCapture.tapeReason, 'CD name');
+  assert.equal(vinylCapture.tapeReason, 'Vinyl or record name');
+  const cdAnalysis = await postJson(base2, `/api/scans/${mediaScan.id}/tape/${cdCapture.id}/analyze`, { sensitivity: 3, minGap: 1.2 });
+  assert.equal(cdAnalysis.status, 200, `CD analyze failed: ${JSON.stringify(cdAnalysis.data)}`);
+  assert.ok(cdAnalysis.data.segments.length >= 3, 'expected CD capture to split into songs');
+  const vinylAnalysis = await postJson(base2, `/api/scans/${mediaScan.id}/tape/${vinylCapture.id}/analyze`, { sensitivity: 3, minGap: 1.2 });
+  assert.equal(vinylAnalysis.status, 200, `vinyl analyze failed: ${JSON.stringify(vinylAnalysis.data)}`);
+  assert.ok(vinylAnalysis.data.segments.length >= 3, 'expected vinyl capture to split into songs');
+  const cdOut = path.join(tmpRoot, 'CD Output');
+  const cdFirst = cdAnalysis.data.segments[0];
+  const cdExport = await runExport(base2, mediaScan.id, {
+    outputDir: cdOut,
+    organize: true,
+    entries: [{
+      kind: 'tapeSegment',
+      sourceTrackId: cdCapture.id,
+      start: cdFirst.start,
+      end: cdFirst.end,
+      cleanup: true,
+      metadata: {
+        title: 'Live Mix Part 1', artist: 'Demo Artist', albumArtist: 'Demo Artist',
+        album: '', year: null, genre: '', trackNumber: 1, trackTotal: 1, cover: { kind: 'keep' },
+      },
+    }],
+  });
+  assert.equal(cdExport.exportedCount, 1, `CD segment export failed: ${JSON.stringify(cdExport.warnings)}`);
+  assert.deepEqual(await listFiles(cdOut), [
+    'Demo Artist/CD recordings/01 - Live Mix Part 1.mp3',
+    '_Muzer-manifest.json',
+    '_Muzer-report.csv',
+  ]);
+  const cdReport = await fsp.readFile(path.join(cdOut, '_Muzer-report.csv'), 'utf8');
+  assert.match(cdReport, /Split from CD with new tags/);
+  assert.match(cdReport, /noise reduced/);
+
+  const vinylOut = path.join(tmpRoot, 'Vinyl Output');
+  const vinylFirst = vinylAnalysis.data.segments[0];
+  const vinylExport = await runExport(base2, mediaScan.id, {
+    outputDir: vinylOut,
+    organize: true,
+    entries: [{
+      kind: 'tapeSegment',
+      sourceTrackId: vinylCapture.id,
+      start: vinylFirst.start,
+      end: vinylFirst.end,
+      cleanup: true,
+      metadata: {
+        title: 'Record Side Part 1', artist: 'Demo Artist', albumArtist: 'Demo Artist',
+        album: '', year: null, genre: '', trackNumber: 1, trackTotal: 1, cover: { kind: 'keep' },
+      },
+    }],
+  });
+  assert.equal(vinylExport.exportedCount, 1, `vinyl segment export failed: ${JSON.stringify(vinylExport.warnings)}`);
+  assert.deepEqual(await listFiles(vinylOut), [
+    'Demo Artist/Vinyl recordings/01 - Record Side Part 1.mp3',
+    '_Muzer-manifest.json',
+    '_Muzer-report.csv',
+  ]);
+  const vinylReport = await fsp.readFile(path.join(vinylOut, '_Muzer-report.csv'), 'utf8');
+  assert.match(vinylReport, /Split from vinyl record with new tags/);
+  assert.match(vinylReport, /noise reduced/);
+
+  const mediaAgain = await runScanData(base2, { paths: [mediaRoot] });
+  assert.equal(mediaAgain.result.stats.reusedFiles, 2, 'unchanged captures should reuse cached catalog data');
+  assert.equal(mediaAgain.result.stats.cdCandidates, 1);
+  assert.equal(mediaAgain.result.stats.vinylCandidates, 1);
+  assert.equal(mediaAgain.result.stats.tapeCandidates, 0);
+  assert.equal(findTrack(mediaAgain.result, 'CDs/CD 1 - Live Mix.mp3').mediaKind, 'cd');
+  assert.equal(findTrack(mediaAgain.result, 'Vinyl/Record 1 - Side A.mp3').mediaKind, 'vinyl');
+  const reopenedMedia = await postJson(base2, '/api/catalog/open', {});
+  assert.equal(reopenedMedia.status, 200, `catalog reopen failed: ${JSON.stringify(reopenedMedia.data)}`);
+  const restoredCd = findTrack(reopenedMedia.data.result, 'CDs/CD 1 - Live Mix.mp3');
+  const restoredVinyl = findTrack(reopenedMedia.data.result, 'Vinyl/Record 1 - Side A.mp3');
+  assert.equal(restoredCd.mediaKind, 'cd');
+  assert.equal(restoredVinyl.mediaKind, 'vinyl');
+  console.log('ok  CD and Vinyl/Records captures are detected, split, exported with their own fallback album and restored');
+
+  // Root folder names count for media detection; ordinary album/disc/track numbers do not.
+  const cdRoot = path.join(tmpRoot, 'CD Rips');
+  const vinylRoot = path.join(tmpRoot, 'Vinyl');
+  const normalRoot = path.join(tmpRoot, 'Normal Library');
+  await fsp.mkdir(cdRoot, { recursive: true });
+  await fsp.mkdir(vinylRoot, { recursive: true });
+  await fsp.mkdir(path.join(normalRoot, 'Album', 'Disc 2'), { recursive: true });
+  await fsp.copyFile(path.join(DEMO_DIR, 'Tapes', 'Tape 1 - Side A.mp3'), path.join(cdRoot, 'Mix 1.mp3'));
+  await fsp.copyFile(path.join(DEMO_DIR, 'Tapes', 'Tape 2 - Side A.mp3'), path.join(vinylRoot, 'Side A.mp3'));
+  await fsp.copyFile(path.join(DEMO_DIR, 'Tapes', 'Tape 1 - Side A.mp3'), path.join(normalRoot, 'Album', 'Disc 2', '01 - Long Song.mp3'));
+  await fsp.copyFile(path.join(DEMO_DIR, 'Tapes', 'Tape 2 - Side A.mp3'), path.join(normalRoot, 'Album', 'Track 45.mp3'));
+  const edgeScanData = await runScanData(base2, { paths: [cdRoot, vinylRoot, normalRoot] });
+  const edgeScan = edgeScanData.result;
+  assert.equal(edgeScan.stats.totalFiles, 4);
+  assert.equal(edgeScan.stats.tapeCandidates, 0);
+  assert.equal(edgeScan.stats.cdCandidates, 1);
+  assert.equal(edgeScan.stats.vinylCandidates, 1);
+  const rootCd = findTrack(edgeScan, 'CD Rips/Mix 1.mp3');
+  const rootVinyl = findTrack(edgeScan, 'Vinyl/Side A.mp3');
+  const discTrack = findTrack(edgeScan, 'Normal Library/Album/Disc 2/01 - Long Song.mp3');
+  const track45 = findTrack(edgeScan, 'Normal Library/Album/Track 45.mp3');
+  assert.equal(rootCd.mediaKind, 'cd');
+  assert.equal(rootCd.tapeReason, 'CD name');
+  assert.equal(rootVinyl.mediaKind, 'vinyl');
+  assert.equal(rootVinyl.tapeReason, 'Vinyl or record name');
+  assert.equal(discTrack.tapeCandidate, false, 'an album Disc 2 folder must not be treated as a CD capture');
+  assert.equal(discTrack.mediaKind, '');
+  assert.equal(track45.tapeCandidate, false, 'a track number like Track 45 must not be treated as a vinyl capture');
+  assert.equal(track45.mediaKind, '');
+  console.log('ok  media detection uses root folder names but ignores ordinary Disc 2 and Track 45 names');
+
   // ---------- Symlink, linked-root, output-link and changed-source protection ----------
   const outsideDir = path.join(tmpRoot, 'Outside');
   await fsp.mkdir(outsideDir, { recursive: true });
@@ -629,6 +755,54 @@ try {
   assert.equal(freshCatalog.data.latestScan, null);
   await stopServer(server3);
   console.log('ok  a corrupt catalog file is moved aside and a fresh catalog starts');
+
+  // ---------- Saved catalogs from older builds refresh media type on restore ----------
+  let DatabaseSync = null;
+  try {
+    ({ DatabaseSync } = await import('node:sqlite'));
+  } catch {
+    // Older Node.js versions do not include node:sqlite.
+  }
+  if (DatabaseSync) {
+    const legacyRoot = path.join(tmpRoot, 'Legacy CD Rips');
+    const legacyState = path.join(tmpRoot, 'Legacy State');
+    await fsp.mkdir(legacyRoot, { recursive: true });
+    await fsp.mkdir(legacyState, { recursive: true });
+    await fsp.copyFile(path.join(DEMO_DIR, 'Tapes', 'Tape 1 - Side A.mp3'), path.join(legacyRoot, 'Mix 1.mp3'));
+    const port4 = await freePort();
+    const base4 = `http://127.0.0.1:${port4}`;
+    const server4 = startServer(port4, legacyState);
+    servers.push(server4);
+    await waitForServer(base4, server4);
+    const legacyScan = (await runScanData(base4, { paths: [legacyRoot] })).result;
+    assert.equal(findTrack(legacyScan, 'Mix 1.mp3').mediaKind, 'cd');
+    await stopServer(server4);
+    const db = new DatabaseSync(path.join(legacyState, 'catalog.sqlite3'));
+    const row = db.prepare('SELECT path, data FROM files WHERE rel_path = ?').get('Mix 1.mp3');
+    assert.ok(row, 'legacy catalog row should exist');
+    const oldData = JSON.parse(String(row.data));
+    oldData.tapeCandidate = false;
+    oldData.tapeReason = '';
+    oldData.mediaKind = '';
+    db.prepare('UPDATE files SET data = ? WHERE path = ?').run(JSON.stringify(oldData), row.path);
+    db.close();
+    const port5 = await freePort();
+    const base5 = `http://127.0.0.1:${port5}`;
+    const server5 = startServer(port5, legacyState);
+    servers.push(server5);
+    await waitForServer(base5, server5);
+    const legacyReopen = await postJson(base5, '/api/catalog/open', {});
+    assert.equal(legacyReopen.status, 200, `legacy catalog reopen failed: ${JSON.stringify(legacyReopen.data)}`);
+    const restoredLegacy = findTrack(legacyReopen.data.result, 'Mix 1.mp3');
+    assert.equal(restoredLegacy.mediaKind, 'cd');
+    assert.equal(restoredLegacy.tapeCandidate, true);
+    assert.equal(restoredLegacy.tapeReason, 'CD name');
+    assert.equal(legacyReopen.data.result.stats.cdCandidates, 1);
+    await stopServer(server5);
+    console.log('ok  a saved catalog with old media fields refreshes CD/vinyl type when restored');
+  } else {
+    console.log('skip saved-catalog media refresh check (node:sqlite is not available)');
+  }
 
   // ---------- Windows installer and build assets ----------
   const winDir = path.join(ROOT, 'scripts', 'windows');

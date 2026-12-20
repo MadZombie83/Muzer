@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  CassetteTape,
   Check,
   CheckCircle2,
   CircleAlert,
@@ -15,11 +14,16 @@ import {
   WandSparkles,
 } from 'lucide-react';
 import CoverArt from './CoverArt';
-import type { ScanResult, TapePlanState, Track, ViewName } from '../types';
+import MediaIcon from './MediaIcon';
+import type { MediaKind, ScanResult, TapePlanState, Track, ViewName } from '../types';
 import {
+  CAPTURE_KIND_ORDER,
+  captureKindOf,
   displayArtist,
   displayTitle,
   formatBytes,
+  joinWithAnd,
+  MEDIA_KINDS,
   pluralize,
   warningMessages,
 } from '../lib/metadata';
@@ -34,7 +38,6 @@ interface OverviewViewProps {
   includedCount: number;
   tapeTracks: Track[];
   tapePlans: Record<string, TapePlanState>;
-  tapesOpenCount: number;
   includedSegmentCount: number;
   onNavigate: (view: ViewName) => void;
   onOpenTrack: (trackId: string) => void;
@@ -49,14 +52,29 @@ export default function OverviewView({
   includedCount,
   tapeTracks,
   tapePlans,
-  tapesOpenCount,
   includedSegmentCount,
   onNavigate,
   onOpenTrack,
 }: OverviewViewProps) {
   const folderCount = new Set(scan.tracks.map((track) => track.dir || '.')).size;
-  const hasTapes = tapeTracks.length > 0;
-  const splitTapeCount = tapeTracks.filter((track) => tapePlans[track.id]?.segments.some((segment) => segment.included)).length;
+  const captureSummaries = CAPTURE_KIND_ORDER.flatMap((kind) => {
+    const tracks = tapeTracks.filter((track) => captureKindOf(track) === kind);
+    if (tracks.length === 0) return [];
+    const info = MEDIA_KINDS[kind];
+    const splitCount = tracks.filter((track) => tapePlans[track.id]?.segments.some((segment) => segment.included)).length;
+    const segmentCount = tracks.reduce(
+      (sum, track) => sum + (tapePlans[track.id]?.segments.filter((segment) => segment.included).length ?? 0),
+      0,
+    );
+    const openCount = tracks.filter((track) => {
+      const plan = tapePlans[track.id];
+      if (!plan) return true;
+      return plan.segments.some((segment) => segment.included && (!segment.title.trim() || !segment.artist.trim()));
+    }).length;
+    return [{ kind, info, tracks, splitCount, segmentCount, openCount }];
+  });
+  const captureKindLabels = captureSummaries.map(({ kind }) => (kind === 'cd' ? 'CDs' : kind === 'vinyl' ? 'records' : 'tapes'));
+  const stepsClass = captureSummaries.length === 1 ? 'next-steps next-steps--four' : 'next-steps';
   const attentionCount = needsAttentionTracks.length;
   const regularShown = needsAttentionTracks.slice(0, 4);
   const duplicateCopiesLeftOut = excludedCount;
@@ -132,13 +150,13 @@ export default function OverviewView({
             {editedIncludedCount > 0
               ? `${pluralize(editedIncludedCount, 'song')} with your changes`
               : includedSegmentCount > 0
-                ? `Includes ${pluralize(includedSegmentCount, 'song')} from tapes`
+                ? `Includes ${pluralize(includedSegmentCount, 'song')} from ${joinWithAnd(captureKindLabels)}`
                 : 'Songs selected for export'}
           </p>
         </article>
       </section>
 
-      <section className={`next-steps ${hasTapes ? 'next-steps--four' : ''}`} aria-label="Next steps">
+      <section className={stepsClass} aria-label="Next steps">
         <StepCard
           step="Step 1"
           title="Check the details"
@@ -149,26 +167,27 @@ export default function OverviewView({
           actionLabel={attentionCount === 0 ? 'Open library' : 'Review songs'}
           onClick={() => onNavigate('library')}
         />
-        {hasTapes && (
+        {captureSummaries.map(({ kind, info, tracks, splitCount, segmentCount, openCount }, index) => (
           <StepCard
-            step="Step 2"
-            title="Split the old tapes"
-            icon={CassetteTape}
-            tone={tapesOpenCount === 0 ? 'moss' : 'blue'}
-            done={tapesOpenCount === 0}
+            key={kind}
+            step={`Step ${index + 2}`}
+            title={info.splitStepTitle}
+            iconKind={kind}
+            tone={openCount === 0 ? 'moss' : 'blue'}
+            done={openCount === 0}
             text={
-              tapesOpenCount === 0
-                ? `All ${pluralize(tapeTracks.length, 'tape recording')} are set up. ${includedSegmentCount > 0 ? `${pluralize(includedSegmentCount, 'song')} will be cut from them.` : ''}`.trim()
-                : splitTapeCount === 0
-                  ? `${pluralize(tapeTracks.length, 'old tape recording')} found. Find the quiet gaps, name each song, and add the songs to the clean copy.`
-                  : `${pluralize(splitTapeCount, 'tape')} split into ${pluralize(includedSegmentCount, 'song')}. ${pluralize(tapesOpenCount, 'tape recording')} still ${tapesOpenCount === 1 ? 'needs' : 'need'} a check.`
+              openCount === 0
+                ? `All ${pluralize(tracks.length, info.recordingLabel)} are set up. ${segmentCount > 0 ? `${pluralize(segmentCount, 'song')} will be cut from them.` : ''}`.trim()
+                : splitCount === 0
+                  ? `${pluralize(tracks.length, info.recordingLabel)} found. Find the quiet gaps, name each song, and add the songs to the clean copy.`
+                  : `${pluralize(splitCount, info.singular)} split into ${pluralize(segmentCount, 'song')}. ${pluralize(openCount, info.recordingLabel)} still ${openCount === 1 ? 'needs' : 'need'} a check.`
             }
-            actionLabel={tapesOpenCount === 0 ? 'Open Tape Studio' : 'Split tapes into songs'}
-            onClick={() => onNavigate('tapes')}
+            actionLabel={openCount === 0 ? info.openStudioAction : info.splitAction}
+            onClick={() => onNavigate(info.view)}
           />
-        )}
+        ))}
         <StepCard
-          step={hasTapes ? 'Step 3' : 'Step 2'}
+          step={`Step ${2 + captureSummaries.length}`}
           title="Sort out duplicates"
           icon={Layers3}
           tone={duplicateCopiesLeftOut === 0 && scan.duplicateFolders.length === 0 ? 'moss' : 'clay'}
@@ -182,7 +201,7 @@ export default function OverviewView({
           onClick={() => onNavigate('duplicates')}
         />
         <StepCard
-          step={hasTapes ? 'Step 4' : 'Step 3'}
+          step={`Step ${3 + captureSummaries.length}`}
           title="Make a clean copy"
           icon={PackageCheck}
           tone="ink"
@@ -219,7 +238,8 @@ export default function OverviewView({
                 {regularShown.map((track) => {
                   const state = stateById[track.id];
                   const warnings = warningMessages(state.issues);
-                  const isTapeOriginal = track.tapeCandidate && !tapePlans[track.id];
+                  const captureInfo = track.tapeCandidate ? MEDIA_KINDS[captureKindOf(track)] : null;
+                  const isCaptureOriginal = Boolean(captureInfo && !tapePlans[track.id]);
                   return (
                     <li key={track.id} className="attention-row">
                       <CoverArt
@@ -230,15 +250,15 @@ export default function OverviewView({
                       />
                       <div className="attention-row__body">
                         <strong>{displayTitle(track, state.fields)}</strong>
-                        <span>{isTapeOriginal ? 'Tape recording · split it or tag it' : displayArtist(state.fields) || 'Artist unknown'}</span>
-                        <em>{isTapeOriginal ? 'Open Tape Studio to split it into songs or keep it as one file' : warnings.slice(0, 2).join(' · ') || 'Needs a quick look'}</em>
+                        <span>{isCaptureOriginal && captureInfo ? `${captureInfo.badgeLabel} · split it or tag it` : displayArtist(state.fields) || 'Artist unknown'}</span>
+                        <em>{isCaptureOriginal && captureInfo ? `Open ${captureInfo.studioLabel} to split it into songs or keep it as one file` : warnings.slice(0, 2).join(' · ') || 'Needs a quick look'}</em>
                       </div>
                       <button
                         type="button"
                         className="button button--small button--secondary"
-                        onClick={() => (isTapeOriginal ? onNavigate('tapes') : onOpenTrack(track.id))}
+                        onClick={() => (isCaptureOriginal && captureInfo ? onNavigate(captureInfo.view) : onOpenTrack(track.id))}
                       >
-                        {isTapeOriginal ? 'Open tape' : 'Fix'}
+                        {isCaptureOriginal && captureInfo ? captureInfo.openAction : 'Fix'}
                       </button>
                     </li>
                   );
@@ -323,7 +343,7 @@ export default function OverviewView({
         <span className="reassure-banner__icon"><ShieldCheck size={21} aria-hidden="true" /></span>
         <div>
           <strong>Nothing here touches your original music.</strong>
-          <span>Muzer only reads your files. When you export, it creates a brand-new folder for the clean copy. Tape captures are cut into new songs there; the recordings stay as they are.</span>
+          <span>Muzer only reads your files. When you export, it creates a brand-new folder for the clean copy. Tape, CD and record captures are cut into new songs there; the recordings stay as they are.</span>
         </div>
         <button type="button" className="button button--ghost reassure-banner__action" onClick={() => onNavigate('export')}>
           <Sparkles size={16} aria-hidden="true" />
@@ -337,7 +357,8 @@ export default function OverviewView({
 interface StepCardProps {
   step: string;
   title: string;
-  icon: typeof WandSparkles;
+  icon?: typeof WandSparkles;
+  iconKind?: MediaKind;
   tone: 'moss' | 'amber' | 'clay' | 'ink' | 'blue';
   done: boolean;
   text: string;
@@ -345,12 +366,14 @@ interface StepCardProps {
   onClick: () => void;
 }
 
-function StepCard({ step, title, icon: Icon, tone, done, text, actionLabel, onClick }: StepCardProps) {
+function StepCard({ step, title, icon: Icon, iconKind, tone, done, text, actionLabel, onClick }: StepCardProps) {
   return (
     <button type="button" className={`step-action step-action--${tone}`} onClick={onClick}>
       <div className="step-action__top">
         <span className="step-action__step">{done ? <Check size={13} strokeWidth={2.8} aria-hidden="true" /> : step}</span>
-        <span className="step-action__icon"><Icon size={21} aria-hidden="true" /></span>
+        <span className="step-action__icon">
+          {iconKind ? <MediaIcon kind={iconKind} size={21} aria-hidden /> : Icon ? <Icon size={21} aria-hidden="true" /> : null}
+        </span>
       </div>
       <h3>{title}</h3>
       <p>{text}</p>

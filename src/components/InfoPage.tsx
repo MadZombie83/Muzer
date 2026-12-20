@@ -48,7 +48,7 @@ const QUICK_START: HelpTopic = {
   items: [
     'Open a music folder. Type or paste its path, use Browse…, add more folders with Add another folder, or try the demo library first. If a catalog already exists, choose Open saved catalog to restore the last scan.',
     'Check the details in Library. Use Fill gaps from names for clear clues, then look up song details online. Click a song to edit it by hand, change its cover or play it.',
-    'Split old tapes in Tapes. Check the waveform, split or merge parts, name each song and choose Save to clean copy. The badge shows tapes that still need care.',
+    'Split old tapes, CD captures and vinyl or records in Tapes, CDs and Vinyl / Records. Check the waveform, split or merge parts, name each song and choose Save to clean copy. Each badge shows recordings that still need care.',
     'Sort duplicates in Duplicates. Pick the folder and exact copy to keep, and choose whether to keep one or both versions of a possible duplicate.',
     'Compare sound in Waveforms. Run Check all audio, then choose Keep only this copy or Reset group for exact audio matches and acoustic matches.',
     'Convert formats in Convert. Tick songs, choose MP3, FLAC, WAV or M4A, pick a new empty output folder and click Convert. DRM-free M4P files are included; protected M4P files are refused.',
@@ -101,6 +101,28 @@ const HELP_TOPICS: HelpTopic[] = [
       'Muzer finds quiet gaps between songs. Change Shortest quiet gap or How many songs if a cut is missing or too small. Split at playhead and Merge with next fix the rest by hand.',
       'Listen to the tape and each part, name each song and choose whether to reduce hiss or keep the full tape as one file. Save to clean copy adds the cuts to your clean copy.',
       'Automatic gap detection is a helper, not a promise. Live tapes and noisy recordings may need manual cuts. Always listen before you delete anything.',
+    ],
+  },
+  {
+    id: 'cds',
+    title: 'CD Studio',
+    keywords: 'cd compact disc disc image cd rip mix capture split studio tracks',
+    items: [
+      'CD Studio handles long CD captures or mixes that hold several songs in one file. Files or folders with CD, compact disc, CD 1, disc image, disc rip or CD mix in the name appear here when they are at least 30 seconds long; any recording of 8 minutes or more is also offered.',
+      'Listen to the capture, check the quiet gaps, split or merge parts, and name each song. Save to clean copy cuts the songs into separate tagged tracks. The original capture is not changed.',
+      'Also keep the full CD capture as one file copies the whole recording too. Reduce noise in the new songs applies gentle filtering, noise reduction and short fades to each cut song.',
+      'If no gap is found, the whole capture is shown as one song. Lower Shortest quiet gap or split at the playhead.',
+    ],
+  },
+  {
+    id: 'vinyl',
+    title: 'Vinyl / Records Studio',
+    keywords: 'vinyl record records lp needle drop turntable phonograph gramophone shellac rpm side split studio tracks',
+    items: [
+      'Vinyl / Records Studio handles full record sides and needle-drop recordings that hold several songs in one file. Files or folders with vinyl, LP, record 1, record rip, record player, needle drop, turntable, phonograph, gramophone, shellac or RPM in the name appear here when they are at least 30 seconds long; any recording of 8 minutes or more is also offered.',
+      'Listen to the record, check the quiet gaps between tracks, split or merge parts, and name each song. Save to clean copy cuts the songs into separate tagged tracks. The original recording is not changed.',
+      'Also keep the full record side as one file copies the whole recording too. Reduce noise and rumble in the new songs applies gentle rumble and noise reduction plus short fades to each cut song.',
+      'Records with very quiet grooves, locked grooves or gaps filled with crackle may need More songs or a shorter gap setting, or manual splits at the playhead.',
     ],
   },
   {
@@ -177,7 +199,7 @@ const HELP_TOPICS: HelpTopic[] = [
     keywords: 'problem error port in use ffmpeg missing folder picker browser start catalog corrupt',
     items: [
       'Muzer opens a local address from port 3000. If that port is busy, it tries the next free port up to 3020. Close the other program or start with --port 3001.',
-      'If FFmpeg is missing, scanning, editing, duplicates and clean-copy export still work. Tape Studio, Waveforms and Convert show a clear message. Use the official executable, or reinstall dependencies from source.',
+      'If FFmpeg is missing, scanning, editing, duplicates and clean-copy export still work. Tape Studio, CD Studio, Vinyl & Records Studio, Waveforms and Convert show a clear message. Use the official executable, or reinstall dependencies from source.',
       'Browse… uses PowerShell on Windows, osascript on macOS and zenity or kdialog on Linux. If no folder picker opens, type or paste the path instead.',
       'If Muzer says a scan is already running, wait for it to finish or reload the page after it ends.',
       'A corrupt or unrelated catalog file is moved aside as catalog.sqlite3.corrupt-<time> and Muzer starts a fresh catalog. Rename a music bundle or replace a lost file from your own backup if needed.',
@@ -292,7 +314,7 @@ function AboutContent({ version, onNavigate }: { version: string; onNavigate: (p
           <span className="info-version">Version {version}</span>
         </div>
         <h1>Give every song its name back.</h1>
-        <p>Muzer is a calm, private music library cleaner from Chezburber Studios. It finds copies, fills missing details, splits old tapes, compares sound, converts formats and saves a verified clean copy. Your originals stay exactly where they are.</p>
+        <p>Muzer is a calm, private music library cleaner from Chezburber Studios. It finds copies, fills missing details, splits old tapes, CDs and records, compares sound, converts formats and saves a verified clean copy. Your originals stay exactly where they are.</p>
         <div className="info-actions">
           <a className="button button--primary button--small" href="https://github.com/MadZombie83/Muzer/releases/latest" target="_blank" rel="noopener noreferrer">
             Latest release <ExternalLink size={14} aria-hidden="true" />
@@ -337,7 +359,7 @@ function AboutContent({ version, onNavigate }: { version: string; onNavigate: (p
           <h2>Built with</h2>
           <ul className="info-list">
             <li>Node.js single executable application with an Express server and a React web app.</li>
-            <li>FFmpeg for tape analysis, audio decoding, acoustic preparation and format conversion.</li>
+            <li>FFmpeg for recording analysis, audio decoding, acoustic preparation and format conversion.</li>
             <li>SQLite through sql.js (WebAssembly) for the local catalog; music-metadata for tag reading.</li>
             <li>Bundled Node.js, FFmpeg, fonts and npm libraries keep their own licenses. See THIRD-PARTY-NOTICES.txt in Legal.</li>
           </ul>

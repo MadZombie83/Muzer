@@ -606,7 +606,7 @@ app.post('/api/scans/:id/tape/:trackId/analyze', asyncRoute(async (req, res) => 
   if (!scan || scan.status !== 'ready') throw httpError(404, 'That scan is no longer available. Scan the folder again.');
   const track = scan.result.tracks.find((t) => t.id === req.params.trackId);
   if (!track) throw httpError(404, 'That recording was not found in this scan.');
-  if (!track.tapeCandidate) throw httpError(400, 'That file does not look like a tape recording.');
+  if (!track.tapeCandidate) throw httpError(400, 'That file does not look like a tape, CD or vinyl/record capture.');
   let verified;
   try {
     verified = await validateTrackSource(scan.result, track, { checkHash: true });

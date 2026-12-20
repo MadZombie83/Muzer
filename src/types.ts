@@ -1,5 +1,7 @@
 export type InfoPage = 'help' | 'about' | 'legal';
 
+export type MediaKind = 'tape' | 'cd' | 'vinyl';
+
 export interface Health {
   ok: boolean;
   demoOnly: boolean;
@@ -72,6 +74,7 @@ export interface Track {
   completeness: number;
   tapeCandidate: boolean;
   tapeReason: string;
+  mediaKind?: MediaKind | '';
 }
 
 export interface ExactDuplicateGroup {
@@ -137,6 +140,8 @@ export interface ScanStats {
   rawNeedsAttention: number;
   writableFiles: number;
   tapeCandidates: number;
+  cdCandidates?: number;
+  vinylCandidates?: number;
   drmProtected?: number;
   skippedFolders: number;
   reusedFiles?: number;
@@ -313,6 +318,7 @@ export type ExportEntry = ExportTrackEntry | ExportTapeEntry;
 export interface ExportItem {
   trackId: string;
   kind?: 'track' | 'tapeSegment';
+  mediaKind?: MediaKind | '';
   ok: boolean;
   from: string;
   to: string;
@@ -525,7 +531,7 @@ export type PreferenceRequest =
   | { kind: 'exact' | 'audio' | 'acoustic'; key: string; trackId: string | null }
   | { keeperByHash?: Record<string, string | null>; audioChoices?: Record<string, string | null>; acousticChoices?: Record<string, string | null> };
 
-export type ViewName = 'overview' | 'library' | 'tapes' | 'duplicates' | 'waveforms' | 'convert' | 'history' | 'export';
+export type ViewName = 'overview' | 'library' | 'tapes' | 'cds' | 'vinyl' | 'duplicates' | 'waveforms' | 'convert' | 'history' | 'export';
 
 export type ToastTone = 'success' | 'info' | 'error';
 

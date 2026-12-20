@@ -5,7 +5,7 @@ Muzer is a local music library cleaner from Chezburber Studios. It runs on your 
 ## Your music
 
 - Muzer reads your music folders. It never uploads, renames, retags, overwrites or deletes original music files.
-- Clean copies, tape cuts and converted files go only to a new or empty folder that you choose.
+- Clean copies, recording cuts and converted files go only to a new or empty folder that you choose.
 - Undo moves a finished output folder into a recovery folder. It does not delete files.
 
 ## What is stored on your computer

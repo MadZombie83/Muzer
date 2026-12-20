@@ -300,7 +300,7 @@ export default function DuplicatesView({
           <div className="dup-footer-bar__icon"><Sparkles size={19} aria-hidden="true" /></div>
           <div>
             <strong>{pluralize(includedCount, 'song')} will go into the clean copy.</strong>
-            <span>{excludedTracks.length === 0 ? 'Every file is currently included.' : `${pluralize(excludedTracks.length, 'copy', 'copies')} (${formatBytes(excludedBytes)}) will stay out.`} Change any choice above, or click a checkbox in the Library. Songs cut from tapes are counted too.</span>
+            <span>{excludedTracks.length === 0 ? 'Every file is currently included.' : `${pluralize(excludedTracks.length, 'copy', 'copies')} (${formatBytes(excludedBytes)}) will stay out.`} Change any choice above, or click a checkbox in the Library. Songs cut from recordings are counted too.</span>
           </div>
           <button type="button" className="button button--primary" onClick={() => onNavigate('export')}>
             Go to export

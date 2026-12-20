@@ -11,6 +11,7 @@ import type {
   Health,
   InfoPage as InfoPageName,
   LookupCandidate,
+  MediaKind,
   SavedChoices,
   ScanProgress,
   ScanResult,
@@ -23,9 +24,13 @@ import type {
 } from './types';
 import {
   autoFillFields,
+  CAPTURE_KIND_ORDER,
+  captureKindForView,
+  captureTracksOf,
   displayTitle,
   fieldsFromCandidate,
   getTrackState,
+  MEDIA_KINDS,
   normalizeEdit,
   pluralize,
   type TrackState,
@@ -234,7 +239,8 @@ export default function App() {
   };
 
   const changeFolder = () => {
-    if (view === 'tapes' && tapeDirty && !window.confirm('You have unsaved changes in the Tape Studio. Leave this folder and lose them?')) return;
+    const captureKind = captureKindForView(view);
+    if (captureKind && tapeDirty && !window.confirm(`You have unsaved changes in the ${MEDIA_KINDS[captureKind].studioLabel}. Leave this folder and lose them?`)) return;
     scanRun.current++;
     activeScanId.current = null;
     setScan(null);
@@ -264,19 +270,21 @@ export default function App() {
   };
 
   const changeView = (next: ViewName) => {
-    if (view === 'tapes' && next !== 'tapes' && tapeDirty) {
-      const leave = window.confirm('You have unsaved changes in the Tape Studio. Leave without saving them?');
+    const captureKind = captureKindForView(view);
+    if (captureKind && next !== view && tapeDirty) {
+      const leave = window.confirm(`You have unsaved changes in the ${MEDIA_KINDS[captureKind].studioLabel}. Leave without saving them?`);
       if (!leave) return;
       setTapeDirty(false);
     }
-    if (next !== 'tapes') setTapeFocusId(null);
+    if (captureKindForView(next) === null) setTapeFocusId(null);
+    else if (next !== view) setTapeFocusId(null);
     setView(next);
     window.scrollTo(0, 0);
   };
 
-  const openTape = useCallback((trackId: string) => {
+  const openTape = useCallback((trackId: string, kind: MediaKind = 'tape') => {
     setTapeFocusId(trackId);
-    setView('tapes');
+    setView(MEDIA_KINDS[kind].view);
     window.scrollTo(0, 0);
   }, []);
 
@@ -356,6 +364,24 @@ export default function App() {
   const audioExcludedCount = soundExcludedIds.size;
   const audioChoiceCount = Object.keys(audioChoices).length + Object.keys(acousticChoices).length;
   const tapeTracks = useMemo(() => tracks.filter((track) => track.tapeCandidate), [tracks]);
+  const captureTracksByKind = useMemo<Record<MediaKind, Track[]>>(() => ({
+    tape: captureTracksOf(tracks, 'tape'),
+    cd: captureTracksOf(tracks, 'cd'),
+    vinyl: captureTracksOf(tracks, 'vinyl'),
+  }), [tracks]);
+  const captureCounts = useMemo<Record<MediaKind, { total: number; open: number }>>(() => {
+    const counts = {} as Record<MediaKind, { total: number; open: number }>;
+    for (const kind of CAPTURE_KIND_ORDER) {
+      const list = captureTracksByKind[kind];
+      const open = list.filter((track) => {
+        const plan = tapePlans[track.id];
+        if (!plan) return true;
+        return plan.segments.some((segment) => segment.included && (!segment.title.trim() || !segment.artist.trim()));
+      }).length;
+      counts[kind] = { total: list.length, open };
+    }
+    return counts;
+  }, [captureTracksByKind, tapePlans]);
   const includedTracks = useMemo(
     () =>
       tracks.filter((track) => {
@@ -379,15 +405,6 @@ export default function App() {
         const plan = tapePlans[track.id];
         return sum + (plan ? plan.segments.filter((segment) => segment.included).length : 0);
       }, 0),
-    [tapeTracks, tapePlans],
-  );
-  const tapesOpenCount = useMemo(
-    () =>
-      tapeTracks.filter((track) => {
-        const plan = tapePlans[track.id];
-        if (!plan) return true;
-        return plan.segments.some((segment) => segment.included && (!segment.title.trim() || !segment.artist.trim()));
-      }).length,
     [tapeTracks, tapePlans],
   );
   const totalIncludedCount = includedTracks.length + includedSegmentCount;
@@ -863,8 +880,7 @@ export default function App() {
           includedCount={totalIncludedCount}
           needsAttentionCount={needsAttentionTracks.length}
           excludedCount={excludedCount}
-          tapeCount={tapeTracks.length}
-          tapesOpenCount={tapesOpenCount}
+          captureCounts={captureCounts}
           onChangeFolder={changeFolder}
           onOpenInfo={openInfoPage}
         />
@@ -880,7 +896,6 @@ export default function App() {
                 includedCount={totalIncludedCount}
                 tapeTracks={tapeTracks}
                 tapePlans={tapePlans}
-                tapesOpenCount={tapesOpenCount}
                 includedSegmentCount={includedSegmentCount}
                 onNavigate={changeView}
                 onOpenTrack={(trackId) => setActiveTrackId(trackId)}
@@ -904,10 +919,12 @@ export default function App() {
                 onNavigate={changeView}
               />
             )}
-            {view === 'tapes' && (
+            {CAPTURE_KIND_ORDER.map((kind) => view === MEDIA_KINDS[kind].view && (
               <TapeStudio
+                key={kind}
+                mediaKind={kind}
                 scanId={scan.id}
-                tapes={tapeTracks}
+                tapes={captureTracksByKind[kind]}
                 savedPlans={tapePlans}
                 initialTrackId={tapeFocusId}
                 tapeToolsAvailable={health?.tapeTools !== false}
@@ -915,7 +932,7 @@ export default function App() {
                 onDirtyChange={setTapeDirty}
                 notify={notify}
               />
-            )}
+            ))}
             {view === 'duplicates' && (
               <DuplicatesView
                 scan={scan}

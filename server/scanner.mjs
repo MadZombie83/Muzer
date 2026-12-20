@@ -40,7 +40,10 @@ import {
 const MAX_FILES = 4000;
 const SKIP_DIRS = new Set(['node_modules', '$RECYCLE.BIN', 'System Volume Information', '@eaDir', '__MACOSX', 'demo-exports', '.tmp']);
 const SIMILAR_DURATION_TOLERANCE = 2.5;
-const TAPE_NAME_RE = /(?:^|[\s._\-(\[])(tape|cassette|reel|cassette rip|tape rip|side\s*[ab]|side[ab]|[ab][\s._-]?side|answering machine)(?=$|[\s._\-\])0-9])/i;
+const TAPE_NAME_RE = /(?:^|[^A-Za-z0-9])(tape|cassette|reel|cassette rip|tape rip|side\s*[ab]|side[ab]|[ab][\s._-]?side|answering machine)(?=$|[^A-Za-z])/i;
+const CD_NAME_RE = /(?:^|[^A-Za-z0-9])(cds?|cd\d+|compact\s*discs?|disc\s*(?:rip|image|mix))(?=$|[^A-Za-z])/i;
+const VINYL_NAME_RE = /(?:^|[^A-Za-z0-9])(vinyls?|lps?|rpm|needle\s*drops?|turntables?|phonographs?|gramophones?|shellac|records?\s*(?:rip|player|capture|side|\d)|vinyl\s*(?:rip))(?=$|[^A-Za-z])/i;
+const MEDIA_REASON_LABEL = { tape: 'Tape name', cd: 'CD name', vinyl: 'Vinyl or record name' };
 const READ_RETRY_DELAY_MS = 150;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -50,17 +53,47 @@ function emptyTags() {
 }
 
 /**
- * Decide whether a file looks like a whole tape (or cassette side) capture.
+ * Decide whether a file looks like a full tape, CD or vinyl/record capture.
  * Such files often hold several songs in one long recording.
  */
-function tapeCandidateInfo(track) {
+function mediaCandidateInfo(track) {
   const duration = track.duration || 0;
-  const haystack = `${track.dir}/${track.filename}`;
-  const named = TAPE_NAME_RE.test(haystack);
-  if (duration >= 480) return { candidate: true, reason: named ? 'Tape name and long recording' : 'Long recording' };
-  if (named && duration >= 30) return { candidate: true, reason: 'Tape name' };
-  if (duration >= 240 && track.channels === 1 && (track.sampleRate || 0) <= 24000) return { candidate: true, reason: 'Long mono recording' };
-  return { candidate: false, reason: '' };
+  const localPath = track.localRel || [track.dir, track.filename].filter(Boolean).join('/');
+  const haystack = [track.rootName, localPath].filter(Boolean).join('/');
+  let namedKind = '';
+  if (VINYL_NAME_RE.test(haystack)) namedKind = 'vinyl';
+  else if (CD_NAME_RE.test(haystack)) namedKind = 'cd';
+  else if (TAPE_NAME_RE.test(haystack)) namedKind = 'tape';
+  if (duration >= 480) {
+    return {
+      candidate: true,
+      kind: namedKind || 'tape',
+      reason: namedKind ? `${MEDIA_REASON_LABEL[namedKind]} and long recording` : 'Long recording',
+    };
+  }
+  if (namedKind && duration >= 30) return { candidate: true, kind: namedKind, reason: MEDIA_REASON_LABEL[namedKind] };
+  if (duration >= 240 && track.channels === 1 && (track.sampleRate || 0) <= 24000) {
+    return { candidate: true, kind: 'tape', reason: 'Long mono recording' };
+  }
+  return { candidate: false, kind: '', reason: '' };
+}
+
+/** Recompute media type for reused or restored catalog data with current rules. */
+function withFreshMediaInfo(data, { filename, localRel, rootName }) {
+  const mediaInfo = mediaCandidateInfo({
+    rootName,
+    localRel,
+    filename,
+    duration: data.duration,
+    channels: data.channels,
+    sampleRate: data.sampleRate,
+  });
+  return {
+    ...data,
+    tapeCandidate: mediaInfo.candidate,
+    tapeReason: mediaInfo.reason,
+    mediaKind: mediaInfo.kind,
+  };
 }
 
 function toInt(value) {
@@ -520,7 +553,9 @@ function buildStats(tracks, byHash, exactGroups, similarGroups, duplicateFolders
     duplicateFolderGroups: duplicateFolders.length,
     rawNeedsAttention: tracks.filter((track) => track.needsAttention).length,
     writableFiles: tracks.filter((track) => track.writable).length,
-    tapeCandidates: tracks.filter((track) => track.tapeCandidate).length,
+    tapeCandidates: tracks.filter((track) => track.tapeCandidate && (track.mediaKind || 'tape') === 'tape').length,
+    cdCandidates: tracks.filter((track) => track.tapeCandidate && track.mediaKind === 'cd').length,
+    vinylCandidates: tracks.filter((track) => track.tapeCandidate && track.mediaKind === 'vinyl').length,
     drmProtected: tracks.filter((track) => track.drmProtected).length,
     skippedFolders: 0,
     reusedFiles: 0,
@@ -577,6 +612,7 @@ function makeTrack({ root, multiRoot, id, localRel, filename, ext, size, mtimeMs
     completeness: Number(data.completeness) || 0,
     tapeCandidate: Boolean(data.tapeCandidate),
     tapeReason: data.tapeReason || '',
+    mediaKind: data.mediaKind || (data.tapeCandidate ? 'tape' : ''),
   };
 }
 
@@ -590,7 +626,9 @@ function deriveAnalysis(tracks, rootName) {
 function dataFromInspection(inspection, file, guessed) {
   const formatName = file.ext === 'oga' ? 'OGG' : file.ext.toUpperCase();
   const publicDir = file.localDir;
-  const tapeInfo = tapeCandidateInfo({
+  const mediaInfo = mediaCandidateInfo({
+    rootName: file.root?.name || '',
+    localRel: file.localRel,
     dir: publicDir,
     filename: file.filename,
     duration: inspection.duration,
@@ -620,8 +658,9 @@ function dataFromInspection(inspection, file, guessed) {
     issues: inspection.issues,
     needsAttention: inspection.needsAttention,
     completeness: inspection.completeness,
-    tapeCandidate: tapeInfo.candidate,
-    tapeReason: tapeInfo.reason,
+    tapeCandidate: mediaInfo.candidate,
+    tapeReason: mediaInfo.reason,
+    mediaKind: mediaInfo.kind,
   };
 }
 
@@ -640,6 +679,7 @@ function restoreDataDefaults(data, filename, ext) {
     drmReason: '',
     tapeCandidate: false,
     tapeReason: '',
+    mediaKind: '',
     ...data,
   };
 }
@@ -740,7 +780,10 @@ export async function scanLibrary({ roots = null, rootDir = '', rootName = '', d
         ) {
           markFileRevision(file.abs, revision, { save: false });
           reusedFiles++;
-          const data = restoreDataDefaults(cached.data, file.filename, file.ext);
+          const data = withFreshMediaInfo(
+            restoreDataDefaults(cached.data, file.filename, file.ext),
+            { filename: file.filename, localRel: file.localRel, rootName: file.root?.name || '' },
+          );
           built[index] = makeTrack({
             root: file.root, multiRoot, id: '', localRel: file.localRel, filename: file.filename, ext: file.ext,
             size: cached.size, mtimeMs: cached.mtimeMs, hash: cached.hash, data,
@@ -885,7 +928,10 @@ export function restoreScanFromCatalog(meta) {
     if (!root) continue;
     const filename = path.posix.basename(row.localRel);
     const ext = extOf(filename);
-    const data = restoreDataDefaults(row.data, filename, ext);
+    const data = withFreshMediaInfo(
+      restoreDataDefaults(row.data, filename, ext),
+      { filename, localRel: row.localRel, rootName: root.name },
+    );
     tracks.push(makeTrack({
       root, multiRoot, id: `t${tracks.length + 1}`, localRel: row.localRel, filename, ext,
       size: row.size, mtimeMs: row.mtimeMs, hash: row.hash, data,

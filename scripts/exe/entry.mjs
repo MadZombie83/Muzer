@@ -19,7 +19,7 @@ const valueOf = (flag) => {
 };
 
 function showHelp() {
-  console.log(`Muzer ${VERSION} — tidy music folders and turn old tape captures into songs.
+  console.log(`Muzer ${VERSION} — tidy music folders and turn old tape, CD and record captures into songs.
 
   Muzer                 Start on a free local port and open your browser
   Muzer --demo          Only allow the bundled demo library

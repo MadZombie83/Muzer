@@ -28,8 +28,10 @@ import type {
   ViewName,
 } from '../types';
 import {
+  captureKindOf,
   displayTitle,
   formatBytes,
+  MEDIA_KINDS,
   pathLeaf,
   pluralize,
   type TrackState,
@@ -124,7 +126,7 @@ export default function ExportView({
         metadata: {
           title: segment.title,
           artist: segment.artist,
-          album: segment.album || track.tags.album || 'Tape recordings',
+          album: segment.album || track.tags.album || MEDIA_KINDS[captureKindOf(track)].albumFallback,
           albumArtist: segment.artist,
           year: segment.year,
           trackNumber: index + 1,
@@ -326,7 +328,7 @@ export default function ExportView({
                     <span className="radio-mark" aria-hidden="true" />
                     <span className="organize-option__body">
                       <strong>Sort into Artist / Album folders</strong>
-                      <span>Each song gets a tidy name with its track number first. Tape songs take their place beside the rest.</span>
+                      <span>Each song gets a tidy name with its track number first. Split songs take their place beside the rest.</span>
                       <code>Dave Brubeck / Time Out / 03 - Take Five.mp3</code>
                     </span>
                     {organize && <Check size={18} className="organize-option__check" aria-hidden="true" />}
@@ -336,7 +338,7 @@ export default function ExportView({
                     <span className="radio-mark" aria-hidden="true" />
                     <span className="organize-option__body">
                       <strong>Keep the original folder and file names</strong>
-                      <span>Tags are still fixed, and duplicate copies are still left out. Tape songs go into a new folder named after their tape.</span>
+                      <span>Tags are still fixed, and duplicate copies are still left out. Split songs go into a new folder named after their source recording.</span>
                       <code>Oldies / 01 - Stand By Me.mp3</code>
                     </span>
                     {!organize && <Check size={18} className="organize-option__check" aria-hidden="true" />}
@@ -398,7 +400,7 @@ export default function ExportView({
               <h2>Your clean copy</h2>
               <div className="receipt__rows">
                 <div><span>Songs included</span><strong>{totalIncluded}</strong></div>
-                {tapeSegmentCount > 0 && <div><span>Cut from tapes</span><strong>{tapeSegmentCount}</strong></div>}
+                {tapeSegmentCount > 0 && <div><span>Cut from recordings</span><strong>{tapeSegmentCount}</strong></div>}
                 <div><span>Copies left out</span><strong>{excludedCount}</strong></div>
                 <div><span>Songs with fixed details</span><strong>{editedIncludedCount}</strong></div>
                 <div><span>Estimated size</span><strong>{formatBytes(estimatedBytes)}</strong></div>
@@ -413,7 +415,7 @@ export default function ExportView({
               <ul className="receipt__list">
                 <li><Check size={14} aria-hidden="true" /> A new folder is created; nothing is overwritten.</li>
                 <li><Check size={14} aria-hidden="true" /> Original files and folders stay untouched.</li>
-                <li><Check size={14} aria-hidden="true" /> A CSV report lists every copied song{tapeSegmentCount > 0 ? ' and each tape cut' : ''}.</li>
+                <li><Check size={14} aria-hidden="true" /> A CSV report lists every copied song{tapeSegmentCount > 0 ? ' and each split song' : ''}.</li>
               </ul>
               <div className="receipt__stamp" aria-hidden="true">Originals untouched</div>
             </div>
@@ -497,7 +499,7 @@ function ExportSuccess({
           {result.failedCount > 0
             ? `${pluralize(result.exportedCount, 'song')} copied into a tidy new library. ${pluralize(result.failedCount, 'file')} could not be copied — see the notes below.`
             : `${pluralize(result.exportedCount, 'song')} copied into a tidy new library. Your original folders were not touched.`}
-          {tapeCutCount > 0 ? ` ${pluralize(tapeCutCount, 'song')} ${tapeCutCount === 1 ? 'was' : 'were'} cut from tape recordings.` : ''}
+          {tapeCutCount > 0 ? ` ${pluralize(tapeCutCount, 'song')} ${tapeCutCount === 1 ? 'was' : 'were'} cut from a long recording.` : ''}
         </p>
       </div>
 

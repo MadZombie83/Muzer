@@ -38,7 +38,7 @@ const STEPS = [
     number: '02',
     title: 'Tidy up the details',
     icon: WandSparkles,
-    text: 'Fill in missing titles, artists, albums and cover art. Split old tape captures into songs. Pick the copy or folder to keep, and leave the rest out.',
+    text: 'Fill in missing titles, artists, albums and cover art. Split old tape, CD and record captures into songs. Pick the copy or folder to keep, and leave the rest out.',
   },
   {
     number: '03',
@@ -52,7 +52,7 @@ const HELPS = [
   'Missing artists',
   'Wrong titles',
   'Duplicate folders',
-  'Songs stuck on tapes',
+  'Songs stuck on old media',
   'Unnumbered tracks',
   'Missing cover art',
 ];
@@ -165,13 +165,13 @@ export default function HomeScreen({ health, error, onScan, onDemo, onOpenCatalo
               Give every song its <em>name</em> back.
             </h1>
             <p className="hero__lead">
-              Old folders, missing details, copies of copies, songs trapped on old tapes. Muzer helps you tidy the mess in three calm steps — and your originals stay exactly where they are.
+              Old folders, missing details, copies of copies, songs trapped on old tapes, CDs and records. Muzer helps you tidy the mess in three calm steps — and your originals stay exactly where they are.
             </p>
 
             <ul className="hero__points">
               <li><span><Check size={15} strokeWidth={2.5} /></span>Finds duplicate files and duplicate folders</li>
               <li><span><Check size={15} strokeWidth={2.5} /></span>Fills missing details from file names and music catalogs</li>
-              <li><span><Check size={15} strokeWidth={2.5} /></span>Splits old tape captures into separate, named songs</li>
+              <li><span><Check size={15} strokeWidth={2.5} /></span>Splits old tape, CD and record captures into named songs</li>
               <li><span><Check size={15} strokeWidth={2.5} /></span>Saves a clean, neatly named copy you can keep</li>
             </ul>
 

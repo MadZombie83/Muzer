@@ -2,9 +2,11 @@ import type {
   CoverEdit,
   Issue,
   LookupCandidate,
+  MediaKind,
   Track,
   TrackEdit,
   TrackTags,
+  ViewName,
 } from '../types';
 
 export const CURRENT_YEAR = new Date().getFullYear();
@@ -412,4 +414,149 @@ export function confidenceLabel(confidence: LookupCandidate['confidence']): stri
 export function pathLeaf(value: string): string {
   const parts = value.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] || value;
+}
+
+export interface MediaKindInfo {
+  kind: MediaKind;
+  view: 'tapes' | 'cds' | 'vinyl';
+  navLabel: string;
+  studioLabel: string;
+  title: string;
+  intro: string;
+  emptyTitle: string;
+  emptyText: string;
+  collectionLabel: string;
+  recordingLabel: string;
+  singular: string;
+  plural: string;
+  badgeLabel: string;
+  openAction: string;
+  playLabel: string;
+  pauseLabel: string;
+  keepFullLabel: string;
+  cleanupLabel: string;
+  cleanupHint: string;
+  cleanupOn: string;
+  songsOnLabel: string;
+  hint: string;
+  gapLegend: string;
+  albumFallback: string;
+  splitStepTitle: string;
+  openStudioAction: string;
+  splitAction: string;
+}
+
+export const CAPTURE_KIND_ORDER: MediaKind[] = ['tape', 'cd', 'vinyl'];
+
+export const MEDIA_KINDS: Record<MediaKind, MediaKindInfo> = {
+  tape: {
+    kind: 'tape',
+    view: 'tapes',
+    navLabel: 'Tapes',
+    studioLabel: 'Tape Studio',
+    title: 'Turn old tapes into songs.',
+    intro: 'Listen, check the quiet gaps, and give every song a name. Muzer cuts each song into its own tagged track when you make the clean copy. Your recordings are only read.',
+    emptyTitle: 'No tape recordings found in this folder',
+    emptyText: 'Muzer looks for long recordings, and for files or folders with tape, cassette, reel or side A / B in the name. Add your tape captures to the music folder, then scan again.',
+    collectionLabel: 'Tape recordings',
+    recordingLabel: 'tape recording',
+    singular: 'tape',
+    plural: 'tapes',
+    badgeLabel: 'Tape recording',
+    openAction: 'Open tape',
+    playLabel: 'Play tape',
+    pauseLabel: 'Pause tape',
+    keepFullLabel: 'Also keep the full tape as one file',
+    cleanupLabel: 'Reduce tape hiss in the new songs',
+    cleanupHint: 'Applies gentle noise reduction and a soft fade in and out to each cut song. Your recording is not changed.',
+    cleanupOn: 'Hiss reduction is on.',
+    songsOnLabel: 'Songs on this tape',
+    hint: 'Muzer spots long recordings, and files with “tape”, “cassette”, “reel” or “side A / B” in the name.',
+    gapLegend: 'Quiet gap or tape hiss',
+    albumFallback: 'Tape recordings',
+    splitStepTitle: 'Split the old tapes',
+    openStudioAction: 'Open Tape Studio',
+    splitAction: 'Split tapes into songs',
+  },
+  cd: {
+    kind: 'cd',
+    view: 'cds',
+    navLabel: 'CDs',
+    studioLabel: 'CD Studio',
+    title: 'Turn CD captures into songs.',
+    intro: 'Listen, check the quiet gaps, and give every song a name on a long CD capture or mix. Muzer cuts each song into its own tagged track when you make the clean copy. Your recordings are only read.',
+    emptyTitle: 'No CD captures found in this folder',
+    emptyText: 'Muzer looks for long recordings, and for files or folders with CD, compact disc, CD 1, disc image, disc rip or CD mix in the name. Add your CD captures to the music folder, then scan again.',
+    collectionLabel: 'CD recordings',
+    recordingLabel: 'CD capture',
+    singular: 'CD capture',
+    plural: 'CD captures',
+    badgeLabel: 'CD capture',
+    openAction: 'Open CD',
+    playLabel: 'Play CD',
+    pauseLabel: 'Pause CD',
+    keepFullLabel: 'Also keep the full CD capture as one file',
+    cleanupLabel: 'Reduce noise in the new songs',
+    cleanupHint: 'Applies gentle filtering, noise reduction and a soft fade in and out to each cut song. Your recording is not changed.',
+    cleanupOn: 'Gentle noise reduction is on.',
+    songsOnLabel: 'Songs on this CD',
+    hint: 'Muzer spots long recordings, and files or folders with “CD”, “compact disc”, “CD 1”, “disc image”, “disc rip” or “CD mix” in the name.',
+    gapLegend: 'Quiet gap or silence between songs',
+    albumFallback: 'CD recordings',
+    splitStepTitle: 'Split the CD captures',
+    openStudioAction: 'Open CD Studio',
+    splitAction: 'Split CD captures into songs',
+  },
+  vinyl: {
+    kind: 'vinyl',
+    view: 'vinyl',
+    navLabel: 'Vinyl / Records',
+    studioLabel: 'Vinyl & Records Studio',
+    title: 'Turn vinyl and records into songs.',
+    intro: 'Listen, check the quiet gaps between tracks, and give every song a name. Muzer cuts each song into its own tagged track when you make the clean copy. Your recordings are only read.',
+    emptyTitle: 'No vinyl or record recordings found in this folder',
+    emptyText: 'Muzer looks for long recordings, and for files or folders with vinyl, LP, record 1, record rip, record player, needle drop, turntable or RPM in the name. Add your vinyl and record captures to the music folder, then scan again.',
+    collectionLabel: 'Vinyl & record recordings',
+    recordingLabel: 'vinyl or record capture',
+    singular: 'record capture',
+    plural: 'vinyl and record captures',
+    badgeLabel: 'Vinyl / record capture',
+    openAction: 'Open record',
+    playLabel: 'Play record',
+    pauseLabel: 'Pause record',
+    keepFullLabel: 'Also keep the full record side as one file',
+    cleanupLabel: 'Reduce noise and rumble in the new songs',
+    cleanupHint: 'Applies gentle rumble and noise reduction plus a soft fade in and out to each cut song. Your recording is not changed.',
+    cleanupOn: 'Noise and rumble reduction is on.',
+    songsOnLabel: 'Songs on this record',
+    hint: 'Muzer spots long recordings, and files or folders with “vinyl”, “LP”, “record 1”, “record rip”, “needle drop” or “RPM” in the name.',
+    gapLegend: 'Quiet gap or space between tracks',
+    albumFallback: 'Vinyl recordings',
+    splitStepTitle: 'Split the vinyl and records',
+    openStudioAction: 'Open Vinyl & Records Studio',
+    splitAction: 'Split vinyl and records into songs',
+  },
+};
+
+export function captureKindOf(track: Pick<Track, 'mediaKind' | 'tapeCandidate'>): MediaKind {
+  if (track.mediaKind === 'cd' || track.mediaKind === 'vinyl' || track.mediaKind === 'tape') return track.mediaKind;
+  return 'tape';
+}
+
+export function captureKindForView(view: ViewName): MediaKind | null {
+  if (view === 'tapes') return 'tape';
+  if (view === 'cds') return 'cd';
+  if (view === 'vinyl') return 'vinyl';
+  return null;
+}
+
+export function captureTracksOf(tracks: Track[], kind: MediaKind): Track[] {
+  return tracks.filter((track) => track.tapeCandidate && captureKindOf(track) === kind);
+}
+
+export function joinWithAnd(labels: string[]): string {
+  if (labels.length === 0) return '';
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
 }

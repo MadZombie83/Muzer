@@ -1,37 +1,54 @@
 # Muzer 2.0.0
 
-Muzer is a calm, private music library cleaner from Chezburber Studios. This release adds the blue, cool-paper and navy palette blended with teal `#0C6F66` and deep purple `#642C8E`, adds built-in Help, About and Legal sections, verifies the rebuilt Windows build under Wine, and packages the project for its first public GitHub release.
+Muzer is a calm, private music library cleaner from Chezburber Studios. This build adds **CD Studio** and **Vinyl & Records Studio** beside Tape Studio, fixes navigation clipping, adds a single-file Linux AppImage, and refreshes the published screenshots. It keeps the blue, cool-paper and navy palette blended with teal `#0C6F66` and deep purple `#642C8E`, the persistent SQLite catalog, local acoustic recognition, safe verified copies and undo, and built-in Help, About and Legal sections.
+
+## What's new in this build
+
+- **CDs and Vinyl / Records:** Muzer now recognises captures from tapes, CDs and vinyl records. Each type has its own sidebar entry (`Tapes`, `CDs`, `Vinyl / Records`) when matching captures exist, with its own badge count.
+  - **Tapes:** `tape`, `cassette`, `reel`, `side A / B`, or long mono low-rate recordings; 8 minutes or longer, or a named capture of at least 30 seconds.
+  - **CDs:** `CD`, `CDs`, `compact disc`, `CD 1`, `disc image`, `disc rip` or `CD mix` in the selected root folder name, a subfolder name or the file name (at least 30 seconds).
+  - **Vinyl / Records:** `vinyl`, `LP`, `record 1`, `record rip`, `record player`, `RPM`, `needle drop`, `turntable`, `phonograph`, `gramophone` or `shellac` in the selected root folder name, a subfolder name or the file name (at least 30 seconds). Ordinary names such as `Disc 2` or `Track 45` are not treated as captures.
+  - **Saved catalogs:** unchanged cached files and restored catalog rows recompute the media type with the current rules, so existing libraries pick up CD and Vinyl / Records without clearing the catalog.
+- **Shared splitting studio with media-specific details:** waveform and quiet-gap detection, manual split and merge, per-song title/artist/album fields and online lookup, then **Save to clean copy**. Each studio uses its own wording, icons, remove-noise options (tape hiss, CD noise, record noise and rumble), fallback album (`Tape recordings`, `CD recordings`, `Vinyl recordings`) and export report names (`Split from tape / CD / vinyl record with new tags`). The `mediaKind` value is saved in the SQLite catalog and restored with the catalog.
+- **Navigation no longer clips:** the desktop sidebar scrolls vertically, and at narrower widths the workspace menu becomes a wrapping top menu instead of overflowing sideways. Help, About, Legal and the Information tabs also wrap and stay inside the window.
+- **Linux AppImage:** `npm run appimage` (or `node scripts/build-appimage.mjs`) packages the Linux executable, desktop entry and icon as `release/Muzer-Linux-x64.AppImage`. The release provides this file beside the existing Linux and Windows downloads.
+- **Updated screenshots:** all README screenshots are refreshed from the current build, and new `docs/screenshots/cds.png` and `docs/screenshots/vinyl.png` images show the CD and Vinyl & Records studios.
+- **Help and About copy:** quick start, media studio topics, FFmpeg troubleshooting and About text now cover all three studio types.
+- **Checks:** detection, analysis, export fallback album and catalog restore have regression and Playwright browser coverage, including a test that all workspace menu items wrap inside 1024, 800, 600 and 390 pixel wide windows.
 
 ## Downloads
 
-- `Muzer-Linux-x64` — self-contained Linux x64 executable.
-- `Muzer-Windows-x64.exe` — self-contained Windows x64 executable.
-- `Muzer-Setup-Windows-x64.exe` — per-user Windows installer (no administrator rights needed). The installer shows the Muzer license before copying files.
-- `SHA256SUMS.txt` — SHA-256 checksums for the three files above.
+- `Muzer-Linux-x64` (235.4 MB) — self-contained Linux x64 executable.
+- `Muzer-Linux-x64.AppImage` (80.0 MB) — single-file Linux AppImage built from the same executable, with a desktop entry and icon. Run it directly or with `--demo`; if FUSE is not available, use `--appimage-extract-and-run`.
+- `Muzer-Windows-x64.exe` (184.2 MB) — self-contained Windows x64 executable, built from official Node.js 24.22.1 and Windows FFmpeg from `ffmpeg-static`.
+- `Muzer-Setup-Windows-x64.exe` (74.3 MB) — per-user Windows installer (no administrator rights needed). The installer shows the Muzer license before copying files.
+- `SHA256SUMS.txt` — SHA-256 checksums for the four files above.
 
 Each executable includes the legal documents and license inventory inside the single file, so Help, About and Legal work offline.
 
 ## Help, About and Legal
 
-- **Help** opens from the home screen footer or the bottom of the workspace sidebar (and at `/help`). It has a searchable quick start guide, topics for every workspace, data locations, privacy, updates, uninstall and troubleshooting, plus command line options.
+- **Help** opens from the home screen footer or the bottom of the workspace sidebar (and at `/help`). It has a searchable quick start guide, topics for every workspace including **Tape Studio**, **CD Studio** and **Vinyl & Records Studio**, data locations, privacy, updates, uninstall and troubleshooting, plus command line options.
 - **About** opens from the same places (and at `/about`). It shows the version, developer Chezburber Studios, support email, release and source links, privacy summary and components.
 - **Legal** opens from the same places (and at `/legal`). It has plain-language summaries and the full text of `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`, `PRIVACY.md` and `SECURITY.md`. The same files are served locally at `/legal-files/…`, including the npm license inventory at `/legal-files/licenses/NPM-DEPENDENCIES.txt`.
 - `PRIVACY.md` is the public privacy policy. `README.md`, `SUPPORT.md`, issue templates, package metadata and installer publisher/version details are updated for distribution.
-- The executable launcher now accepts `--version`, and its `--help` text includes the support address and project link.
+- The executable launcher accepts `--version`, and its `--help` text includes the support address and project link.
 
 ## Verification
 
-- Source build, type check, smoke tests, regression tests, license inventory check (`100` production packages and `98` copied license files) and all `12` Playwright browser tests passed, including `3` tests for Help, About and Legal.
-- Linux executable, fresh cache: `--version` and `--help` show `2.0.0` and the new support/project text; the app starts with the embedded SQLite WebAssembly engine and bundled FFmpeg; legal files and the npm license inventory are served locally and an unknown license path returns 404; a packaged browser check opens Help, About and Legal from the home screen and workspace sidebar, checks the offline license, third-party, privacy and FFmpeg source text, and scans the 27-file demo library. Earlier source regression checks also cover Waveforms acoustic recognition, DRM-free M4P conversion, protected M4P refusal, catalog persistence and incremental reuse.
-- Windows executable and installer were built with matching Node.js 24.22.1 SEA data and verified under Wine 10 on Linux. Native Windows hardware was not available.
-- Windows executable under Wine 10: `--version` and `--help` show `2.0.0` and the new text; the portable app starts with a fresh cache, serves the legal files and npm inventory (`404` for an unknown license path), and passes the same packaged browser check for Help, About, Legal and the 27-file demo workspace.
-- Windows installer under Wine 10: the NSIS script compiles with the Muzer license page; silent install copies the exact executable, creates Start Menu and Desktop shortcuts, adds publisher `Chezburber Studios` plus project and update URLs to the uninstall registry entry, and the installed executable reports `Muzer 2.0.0`; silent uninstall removes the program, shortcuts and registry entries and keeps user data in `%LOCALAPPDATA%\Muzer`.
+- Source: `npm run build` (TypeScript and Vite), `npm test` (smoke and regression), `npm run licenses:check` (`100` production packages and `98` copied license files) and `git diff --check` passed. The regression suite includes CD and Vinyl/Records capture detection (including root-folder names), false-positive checks for `Disc 2` and `Track 45`, analysis, fallback-album export and report text for both CD and vinyl, unchanged-file reuse and restoration of a saved catalog with old media fields.
+- Browser: all `14` Playwright tests passed with `npm run test:browser`, including `2` new tests for the CD and Vinyl / Records studios, their Help topics, and wrapped top navigation at 1024, 800, 600 and 390 pixel widths.
+- Linux executable and AppImage: `--version` and `--help` show `2.0.0` and the updated media text. The AppImage ran directly with FUSE and passed `--demo` server health, `--version`, Help (`200`), license (`200`), unknown license (`404`) and the 27-file demo scan (`2` tape captures, `0` CD, `0` vinyl/record). The source regression suite verified CD and Vinyl/Records analysis and export.
+- Windows executable: built with matching Node.js 24.22.1 SEA data and verified under Wine 10 on Linux with a fresh prefix. `--version` and `--help` show `2.0.0` and the updated text; the portable app started a demo server (`platform: win32`), served Help (`200`) and the embedded `SUPPORT.md`, returned `404` for an unknown license path, and scanned the 27-file demo (`2` tape captures, `0` CD, `0` vinyl/record). Native Windows hardware was not available.
+- Windows installer under Wine 10: the NSIS script compiled with the Muzer license page; silent install placed `Muzer.exe` with the same SHA-256 as the portable executable, created Start Menu shortcuts including **Muzer Demo**, added publisher `Chezburber Studios`, version and project/update URLs to the uninstall registry entry, and the installed executable reported `Muzer 2.0.0`; silent uninstall removed the program and shortcuts, while the user data folder in `%LOCALAPPDATA%\Muzer` stayed in place.
 
 ## Known limits
 
-- Acoustic recognition is conservative. Heavy remixes, live versions, different edits, very short clips and songs inside a long tape mixture may not match.
+- Acoustic recognition is conservative. Heavy remixes, live versions, different edits, very short clips and songs inside a long capture mixture may not match.
 - DRM-protected M4P files cannot be decoded or converted.
-- Tape and gap detection are heuristics; listen and adjust cuts before exporting.
-- Saved tape plans, metadata edits, lookup results, Duplicates picks and manual include toggles last for the current workspace; the SQLite catalog, audio caches, Waveforms choices, history, receipts and journal persist across restarts.
+- Tape, CD and record gap detection are heuristics; listen and adjust cuts before exporting. Unnamed captures shorter than 8 minutes are only offered when their file or folder name has a media keyword (and they are at least 30 seconds).
+- The bundled demo library has only tape captures, so **CDs** and **Vinyl / Records** appear only for folders that contain matching captures.
+- Saved recording plans, metadata edits, lookup results, Duplicates picks and manual include toggles last for the current workspace; the SQLite catalog, audio caches, Waveforms choices, history, receipts and journal persist across restarts.
 - macOS has no prebuilt executable. Build it with `npm run exe` on a Mac.
+- The Linux AppImage needs FUSE for a direct run; use `--appimage-extract-and-run` when FUSE is unavailable.
 - Muzer-owned code is source-available proprietary software; see [LICENSE.txt](../LICENSE.txt) and [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt).

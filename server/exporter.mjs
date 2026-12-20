@@ -97,13 +97,25 @@ function fileStem(track) {
   return dot > 0 ? track.filename.slice(0, dot) : track.filename;
 }
 
-/** Metadata for a song cut out of a tape capture. Missing title and artist stay empty. */
+const CAPTURE_INFO = {
+  tape: { reportName: 'tape', album: 'Tape recordings', clipNote: 'hiss reduced', fallbackName: 'Tape' },
+  cd: { reportName: 'CD', album: 'CD recordings', clipNote: 'noise reduced', fallbackName: 'CD' },
+  vinyl: { reportName: 'vinyl record', album: 'Vinyl recordings', clipNote: 'noise reduced', fallbackName: 'Record' },
+};
+
+function captureInfoOf(source) {
+  const kind = source && typeof source === 'object' ? source.mediaKind : '';
+  return CAPTURE_INFO[kind] || CAPTURE_INFO.tape;
+}
+
+/** Metadata for a song cut out of a tape, CD or vinyl/record capture. Missing title and artist stay empty. */
 function normalizeTapeMetadata(input, source) {
   const m = input && typeof input === 'object' ? input : {};
+  const capture = captureInfoOf(source);
   const title = cleanText(m.title ?? '');
   const artist = cleanText(m.artist ?? '');
   const albumArtist = cleanText(m.albumArtist ?? '');
-  const album = cleanText(m.album ?? source.tags.album ?? source.tags.title ?? '') || 'Tape recordings';
+  const album = cleanText(m.album ?? source.tags.album ?? source.tags.title ?? '') || capture.album;
   const genre = cleanText(m.genre ?? source.tags.genre ?? '');
   const year = intOrNull(m.year, 9999);
   const cover = m.cover && typeof m.cover === 'object' ? m.cover : { kind: 'keep' };
@@ -122,15 +134,16 @@ function normalizeTapeMetadata(input, source) {
   };
 }
 
-/** Destination for one song cut from a tape: Artist/Album/NN - Title, or beside the source folder. */
+/** Destination for one song cut from a capture: Artist/Album/NN - Title, or beside the source folder. */
 function buildTapeDestination({ source, meta, organize, outputDir, usedPaths, outExt }) {
+  const capture = captureInfoOf(source);
   const prefix = meta.trackNumber ? `${String(meta.trackNumber).padStart(2, '0')} - ` : '';
   const fileName = `${sanitizeSegment(`${prefix}${meta.title || 'Untitled song'}`, 'Untitled song')}.${outExt}`;
   let relative;
   if (organize) {
     const segments = [
       sanitizeSegment(meta.artist || 'Unknown Artist', 'Unknown Artist'),
-      sanitizeSegment(meta.album || 'Tape recordings', 'Tape recordings'),
+      sanitizeSegment(meta.album || capture.album, capture.album),
     ];
     if (meta.discNumber && meta.discNumber > 1) segments.push(`Disc ${meta.discNumber}`);
     relative = path.join(...segments, fileName);
@@ -140,7 +153,7 @@ function buildTapeDestination({ source, meta, organize, outputDir, usedPaths, ou
       .filter(Boolean)
       .slice(0, -1)
       .map((part) => sanitizeSegment(part, 'Folder'));
-    relative = path.join(...sourceDir, sanitizeSegment(fileStem(source), 'Tape'), fileName);
+    relative = path.join(...sourceDir, sanitizeSegment(fileStem(source), capture.fallbackName), fileName);
   }
   let candidate = path.join(outputDir, relative);
   const baseNoExt = candidate.slice(0, candidate.length - outExt.length - 1);
@@ -340,8 +353,10 @@ async function writeReport(outputDir, items) {
   for (const item of items) {
     let status = 'Not copied';
     if (item.ok) {
-      if (item.kind === 'tapeSegment') status = item.tagsUpdated ? 'Split from tape with new tags' : 'Split from tape; tags not written';
-      else status = item.tagsUpdated ? 'Copied with updated tags' : 'Copied with original tags';
+      if (item.kind === 'tapeSegment') {
+        const reportName = (CAPTURE_INFO[item.mediaKind] || CAPTURE_INFO.tape).reportName;
+        status = item.tagsUpdated ? `Split from ${reportName} with new tags` : `Split from ${reportName}; tags not written`;
+      } else status = item.tagsUpdated ? 'Copied with updated tags' : 'Copied with original tags';
     }
     lines.push([
       item.from,
@@ -417,6 +432,7 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
       items.push({
         trackId: sourceId || '',
         kind: isTapeSegment ? 'tapeSegment' : 'track',
+        mediaKind: entry.mediaKind || 'tape',
         ok: false,
         from: '',
         to: '',
@@ -439,8 +455,9 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
     let start = 0;
     let end = 0;
     try {
-      const verified = await validateTrackSource(scan, track, { checkHash: true });
+              const verified = await validateTrackSource(scan, track, { checkHash: true });
       const source = verified.fullPath;
+      const capture = captureInfoOf(track);
       if (isTapeSegment) {
         end = Number(entry.end);
         const sourceDuration = Number(track.duration) || 0;
@@ -467,7 +484,7 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
           itemWarnings.push(`Tags could not be written to this new track. (${cleanText(error.message)})`);
           unchangedCount++;
         }
-        itemNote = `Cut from ${track.relPath}, ${formatClock(start)} to ${formatClock(end)}${entry.cleanup ? ', hiss reduced' : ''}`;
+        itemNote = `Cut from ${track.relPath}, ${formatClock(start)} to ${formatClock(end)}${entry.cleanup ? `, ${capture.clipNote}` : ''}`;
         const finalHash = await hashFile(tempDest);
         const finalStat = await publishVerifiedFile(tempDest, dest);
         published = true;
@@ -477,6 +494,7 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
         items.push({
           trackId: track.id,
           kind: 'tapeSegment',
+          mediaKind: track.mediaKind || 'tape',
           ok: true,
           from: track.relPath,
           to: path.relative(resolvedOut, dest).split(path.sep).join('/'),
@@ -553,6 +571,7 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
       items.push({
         trackId: sourceId,
         kind: isTapeSegment ? 'tapeSegment' : 'track',
+        mediaKind: track.mediaKind || entry.mediaKind || 'tape',
         ok: false,
         from: fromRel,
         to: dest ? path.relative(resolvedOut, dest).split(path.sep).join('/') : '',
