@@ -22,7 +22,13 @@ function fail(error) {
 }
 function start() {
   const profile = app.getPath('userData');
-  const ffmpeg = path.join(root, 'bin', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  const ffmpegName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  const ffmpegCandidates = [
+    path.join(root, 'bin', ffmpegName),
+    process.env.FFMPEG_PATH || '',
+    path.join(root, 'node_modules', 'ffmpeg-static', ffmpegName),
+  ];
+  const ffmpeg = ffmpegCandidates.find(candidate => candidate && fs.existsSync(candidate)) || '';
   backend = utilityProcess.fork(path.join(__dirname, 'service.cjs'), [], {
     serviceName: 'Muzer library',
     cwd: root,
@@ -31,7 +37,7 @@ function start() {
       MUZER_ROOT: root, MUZER_NATIVE_DB: '1', MUZER_DEMO_ONLY: demo ? '1' : '0',
       MUZER_DEMO_OUTPUT: path.join(profile, 'demo-exports'),
       MUZER_STATE_DIR: path.join(profile, demo ? 'demo-state' : 'library-state'),
-      FFMPEG_PATH: fs.existsSync(ffmpeg) ? ffmpeg : process.env.FFMPEG_PATH || '',
+      FFMPEG_PATH: ffmpeg,
     },
   });
   backend.on('exit', code => fail(new Error('Library service stopped (' + code + '). Please restart Muzer.')));
