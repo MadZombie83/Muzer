@@ -1,0 +1,75 @@
+Muzer — third-party notices
+Developer: Chezburber Studios. Support: chezburbermerch@gmail.com.
+
+Muzer-owned code is source-available proprietary software; see LICENSE.txt.
+That license does not replace, restrict or relicense third-party components.
+Each component keeps its original notices, copyrights and license terms.
+
+SELF-CONTAINED EXECUTABLES AND RUNTIMES
+Node.js 24.22.1 (Windows executable):
+MIT-style Node.js license with bundled third-party notices.
+licenses/NODEJS-24-LICENSE.txt
+https://github.com/nodejs/node/releases/tag/v24.22.1
+
+Node.js 26.13.0 (Linux executable):
+MIT-style Node.js license with bundled third-party notices.
+licenses/NODEJS-26-LICENSE.txt
+https://github.com/nodejs/node/releases/tag/v26.13.0
+
+FFmpeg 6.1.1-essentials_build (Windows executable, www.gyan.dev):
+GPL-3.0-or-later. This is the Windows FFmpeg binary selected by
+ffmpeg-static. licenses/FFMPEG-LICENSE.txt applies to FFmpeg source terms.
+https://github.com/eugeneware/ffmpeg-static
+https://www.gyan.dev/ffmpeg/builds/
+https://ffmpeg.org/download.html
+
+FFmpeg 7.0.2-static (Linux executable, johnvansickle.com):
+GPL-3.0-or-later. This is the Linux FFmpeg binary selected by ffmpeg-static.
+licenses/FFMPEG-LICENSE.txt applies to FFmpeg source terms.
+https://github.com/eugeneware/ffmpeg-static
+https://johnvansickle.com/ffmpeg/
+https://ffmpeg.org/download.html
+
+SQLite via sql.js 1.17.0: MIT (sql.js) and public domain (SQLite).
+The sql-wasm.wasm engine is included in the executable.
+https://github.com/sql-js/sql.js
+https://sqlite.org/copyright.html
+
+BROWSER AND SERVER LIBRARIES
+React 19.3.1, React DOM 19.3.1 and scheduler 0.28.0: MIT.
+https://github.com/facebook/react
+Express 5.3.0 and its server dependencies: MIT and other permissive
+licenses listed in licenses/NPM-DEPENDENCIES.txt.
+https://github.com/expressjs/express
+music-metadata 13.6.2 and its parsing dependencies: MIT and other
+permissive licenses listed in licenses/NPM-DEPENDENCIES.txt.
+https://github.com/Borewit/music-metadata
+lucide-react 1.94.0: ISC. https://github.com/lucide-icons/lucide
+sql.js 1.17.0: MIT. https://github.com/sql-js/sql.js
+
+FONTS
+Fraunces variable font: Copyright 2020 The Fraunces Project Authors.
+SIL Open Font License, Version 1.1. licenses/FRAUNCES-OFL.txt.
+https://github.com/undercasetype/Fraunces
+DM Sans variable font: Copyright 2014 The DM Sans Project Authors.
+SIL Open Font License, Version 1.1. licenses/DM-SANS-OFL.txt.
+https://github.com/googlefonts/dm-fonts
+
+DEPENDENCY INVENTORY
+licenses/NPM-DEPENDENCIES.txt lists the production npm dependency closure
+(including type packages and install-time helpers) with versions, licenses
+and package pages. Package license files are copied under licenses/npm/.
+Run "npm run licenses:build" to regenerate the inventory and
+"npm run licenses:check" to verify it. Build-only tools (for example Vite,
+TypeScript, Playwright, esbuild and postject) are not part of the runtime
+payload; their own licenses apply when building.
+
+DEMO CONTENT AND PROVIDERS
+The demo audio is synthetic. Demo album covers and the app icon come from
+the supplied Muzer project artwork and remain the property of their owners.
+Catalog searches use the Apple iTunes Search API and Deezer as a fallback.
+Album art, song metadata and third-party recordings are provider/user
+material, not owned or relicensed by Chezburber Studios. Provider terms apply.
+
+This inventory is an attribution summary, not a legal certification. Keep
+upstream notices supplied with runtime, font and native dependencies.

@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a reproducible Muzer problem without sharing private music files or library data.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: "For setup questions, use Discussions. For security problems, see SECURITY.md. Never include passwords, tokens, private folder paths, music files, catalog files, history files, backups or complete logs."
+  - type: input
+    id: version
+    attributes:
+      label: Muzer version
+      placeholder: The version shown on the GitHub release you installed, for example 2.0.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system, version and installer or run method
+      placeholder: Windows 11 installer, Windows EXE, Linux executable, Wine, or source mode
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Explain the steps using the bundled demo library or fictional files where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What actually happens?
+      description: Include only a short, redacted error message or screenshot if useful.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I checked my report and attachments for passwords, tokens, private paths, personal music files and library data.
+          required: true

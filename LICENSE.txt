@@ -1,0 +1,74 @@
+Muzer Source-Available Proprietary License, version 1.0
+Copyright (c) 2026 Chezburber Studios. All rights reserved except as granted below.
+
+1. Scope
+This license covers Muzer-original code and materials supplied by Chezburber
+Studios, including the server, web app, launcher and build scripts. It is not an
+open-source license. Third-party components (including Node.js, FFmpeg, fonts and
+npm libraries), provider content, album art, user music files and metadata, and
+third-party trademarks are excluded and remain under their own terms.
+
+2. Free personal and household use
+You may download, install, run and back up official Muzer releases without a
+software license fee. This includes personal, household, church, school, nonprofit
+and internal organizational use. You may use Muzer to tidy music files you are
+permitted to use, and allow people in your household or organization to use that
+copy. This permission does not require buying a companion application.
+
+3. Testing and preview releases
+Official preview, beta or testing builds, where offered, are testing releases
+provided free of charge. Releases and previews may change, break or stop working,
+and they may be withdrawn or replaced at any time. No paid companion application
+is currently offered or required.
+
+4. Source inspection and private builds
+You may read and study lawfully obtained Muzer source and build or modify the app
+for your own use allowed by section 2. You may keep private backups and share
+access with your authorized technical helpers solely for that use. You may
+perform security research subject to applicable law and responsibly report
+findings. No disclosure restriction applies to third-party license rights.
+
+5. Reserved rights
+Except where separately permitted by Chezburber Studios in writing, you may not
+sell, sublicense, rebrand, publicly distribute or distribute modified versions of
+Muzer-original code or binaries, or use them to offer a paid hosting or service
+bureau product to unrelated customers. Charging ordinary membership or
+music-related fees for your own library does not itself make it such a service.
+You may link to official downloads. Platform-provided source viewing and forks
+required by the source host's terms are permitted for inspection; they do not
+independently grant broader distribution or commercialization rights.
+
+6. Ownership and notices
+Ownership is not transferred. Keep applicable copyright and license notices.
+No trademark license is granted beyond identifying unmodified official software.
+Your own music files, library names, artwork and data remain yours. Installing
+Muzer does not grant Chezburber Studios rights to publish your music files or
+library data.
+
+7. Third-party rights take precedence for their components
+Nothing in this license limits rights granted by a third-party license, including
+rights to copy, modify, redistribute or obtain the covered component's source.
+See THIRD-PARTY-NOTICES.txt and licenses/. In particular, Node.js, FFmpeg,
+SQLite/sql.js and other bundled components remain under their own licenses;
+Muzer's restrictions do not apply to those covered components. Catalog, artwork
+and metadata provider terms apply separately. No ownership of album covers, song
+metadata or third-party recordings is claimed.
+
+8. No warranty; limitation of liability
+To the extent permitted by applicable law, the software is provided "AS IS",
+without warranties of merchantability, fitness for a particular purpose or
+noninfringement. To that extent, Chezburber Studios is not liable for indirect,
+incidental, consequential or special damages, or loss of data or profits arising
+from use of the software. This does not exclude non-waivable consumer rights or
+liability that cannot lawfully be excluded. You are responsible for backups and
+operation of your own device and files.
+
+9. Termination and retained rights
+Permission ends for a material breach not corrected within 30 days after written
+notice. Stop the unauthorized use or distribution. This does not terminate rights
+under a third-party license or require deletion of your own music files or
+library data.
+
+10. Questions and separate permissions
+Public contact: chezburbermerch@gmail.com (Chezburber Studios).
+Any broader permission requires a separate written agreement from the rightsholder.

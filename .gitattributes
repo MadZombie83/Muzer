@@ -1,0 +1,3 @@
+# Preserve verbatim upstream license and notice whitespace.
+THIRD-PARTY-NOTICES.txt -whitespace
+licenses/** -whitespace

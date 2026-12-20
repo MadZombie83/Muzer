@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and feedback
+    url: https://github.com/MadZombie83/Muzer/discussions
+    about: Ask for help or share testing feedback.
+  - name: Report a security problem privately
+    url: https://github.com/MadZombie83/Muzer/blob/main/SECURITY.md
+    about: Please do not post vulnerability details or private information publicly.

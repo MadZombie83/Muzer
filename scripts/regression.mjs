@@ -1,0 +1,684 @@
+#!/usr/bin/env node
+// Regression checks for the SQLite catalog, acoustic recognition, file protection,
+// multiple source folders, waveform compatibility, retry logic and Windows assets.
+// Uses temporary folders only; the repository's demo library is never changed.
+
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { verifySeaNodeVersions } from './exe/sea-version.mjs';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEMO_DIR = path.join(ROOT, 'demo-library');
+const ffmpeg = require('ffmpeg-static');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const DRM_REASON = 'DRM-protected M4P. Use a DRM-free copy for conversion.';
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function startServer(port, stateDir) {
+  const child = spawn(process.execPath, ['server/index.mjs'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      TIDY_DEMO_ONLY: '0',
+      MUZER_DEMO_ONLY: '0',
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      MUZER_STATE_DIR: stateDir,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let log = '';
+  child.stdout.on('data', (chunk) => { log += chunk; });
+  child.stderr.on('data', (chunk) => { log += chunk; });
+  return { child, getLog: () => log };
+}
+
+async function waitForServer(base, server) {
+  for (let i = 0; i < 160; i++) {
+    if (server.child.exitCode !== null) {
+      throw new Error(`Server exited early (${server.child.exitCode}):\n${server.getLog()}`);
+    }
+    try {
+      const res = await fetch(`${base}/api/health`);
+      if (res.ok) return;
+    } catch {
+      // Not listening yet.
+    }
+    await sleep(120);
+  }
+  throw new Error(`Server did not start in time:\n${server.getLog()}`);
+}
+
+async function stopServer(server) {
+  if (!server?.child || server.child.exitCode !== null || server.child.signalCode !== null) return;
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      if (server.child.exitCode === null && server.child.signalCode === null) {
+        try { server.child.kill('SIGKILL'); } catch { /* already gone */ }
+      }
+      finish();
+    }, 4000);
+    server.child.once('exit', finish);
+    try { server.child.kill('SIGTERM'); } catch { finish(); }
+  });
+}
+
+async function api(base, pathname, options = {}) {
+  const res = await fetch(`${base}${pathname}`, options);
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+function postJson(base, pathname, body) {
+  return api(base, pathname, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+async function waitScanData(base, scanId) {
+  for (let i = 0; i < 400; i++) {
+    const { data } = await api(base, `/api/scans/${scanId}`);
+    if (data.status === 'ready') return data;
+    if (data.status === 'error') throw new Error(`Scan failed: ${data.error}`);
+    await sleep(100);
+  }
+  throw new Error('Scan did not finish in time.');
+}
+
+async function runScanData(base, body) {
+  const started = await postJson(base, '/api/scan', body);
+  assert.equal(started.status, 202, `scan start failed: ${JSON.stringify(started.data)}`);
+  return waitScanData(base, started.data.scanId);
+}
+
+async function waitJob(base, pathname) {
+  for (let i = 0; i < 1200; i++) {
+    const { data } = await api(base, pathname);
+    if (data.status === 'done') return data.result;
+    if (data.status === 'error') throw new Error(`Job failed: ${data.error}`);
+    await sleep(120);
+  }
+  throw new Error(`Job ${pathname} did not finish in time.`);
+}
+
+async function runAudioAnalyze(base, scanId, trackIds = null) {
+  const started = await postJson(base, `/api/scans/${scanId}/audio/analyze`, trackIds ? { trackIds } : {});
+  assert.equal(started.status, 202, `audio analyze start failed: ${JSON.stringify(started.data)}`);
+  return waitJob(base, `/api/audio-jobs/${started.data.jobId}`);
+}
+
+async function runExport(base, scanId, body) {
+  const started = await postJson(base, `/api/scans/${scanId}/export`, body);
+  assert.equal(started.status, 202, `export start failed: ${JSON.stringify(started.data)}`);
+  return waitJob(base, `/api/export-jobs/${started.data.jobId}`);
+}
+
+async function runConversion(base, scanId, body) {
+  const started = await postJson(base, `/api/scans/${scanId}/convert`, body);
+  assert.equal(started.status, 202, `convert start failed: ${JSON.stringify(started.data)}`);
+  return waitJob(base, `/api/convert-jobs/${started.data.jobId}`);
+}
+
+async function listFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  async function walk(current) {
+    for (const entry of await fsp.readdir(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else out.push(path.relative(dir, full).split(path.sep).join('/'));
+    }
+  }
+  await walk(dir);
+  return out.sort();
+}
+
+async function snapshot(dir) {
+  const out = {};
+  async function walk(current) {
+    for (const entry of await fsp.readdir(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      const rel = path.relative(dir, full).split(path.sep).join('/');
+      const stat = await fsp.lstat(full);
+      if (stat.isSymbolicLink()) {
+        out[rel] = { link: await fsp.readlink(full) };
+      } else if (stat.isDirectory()) {
+        await walk(full);
+      } else if (stat.isFile()) {
+        out[rel] = {
+          sha256: crypto.createHash('sha256').update(await fsp.readFile(full)).digest('hex'),
+          size: stat.size,
+          mtimeMs: Math.round(stat.mtimeMs),
+        };
+      }
+    }
+  }
+  await walk(dir);
+  return out;
+}
+
+function findTrack(scan, relPath) {
+  const track = scan.tracks.find((item) => item.relPath === relPath);
+  assert.ok(track, `expected track ${relPath}`);
+  return track;
+}
+
+let tmpRoot = '';
+const servers = [];
+
+try {
+  tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'muzer-regression-'));
+  const stateDir = path.join(tmpRoot, 'state');
+
+  // ---------- Direct checks: WAVE_FORMAT_EXTENSIBLE and the read retry ----------
+  const { decodeForMatch } = await import('../server/waves.mjs');
+  const { inspectAudioFile } = await import('../server/scanner.mjs');
+
+  const sixChannel = path.join(tmpRoot, 'six-channel.wav');
+  execFileSync(ffmpeg, [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+    '-af', 'pan=5.1|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0',
+    '-ar', '48000', sixChannel,
+  ]);
+  const six = await decodeForMatch(sixChannel);
+  assert.equal(six.channels, 6, 'WAVE_FORMAT_EXTENSIBLE should decode as 6 channels');
+  assert.equal(six.rate, 48000);
+  assert.ok(six.frames >= 95000 && six.frames <= 97000, `unexpected frames: ${six.frames}`);
+  assert.ok(six.peaks.length > 0 && six.peaks.every((peak) => peak >= 0 && peak <= 1));
+  console.log('ok  WAVE_FORMAT_EXTENSIBLE multichannel files decode and keep valid peaks');
+
+  const retryFile = path.join(tmpRoot, 'retry.mp3');
+  await fsp.copyFile(path.join(DEMO_DIR, 'Jazz Favorites', '01 - Take Five.mp3'), retryFile);
+  const retried = await inspectAudioFile(retryFile, 'mp3', {
+    retryDelayMs: 5,
+    duringRead: async (attempt, filePath) => {
+      if (attempt === 0) await fsp.appendFile(filePath, Buffer.from('changed-while-reading'));
+    },
+  });
+  assert.equal(retried.retried, true, 'a file that changes during the first read should be read once more');
+  const retryHash = crypto.createHash('sha256').update(await fsp.readFile(retryFile)).digest('hex');
+  assert.equal(retried.hash, retryHash, 'the retried read should hash the stable file');
+  assert.equal(retried.size, (await fsp.stat(retryFile)).size);
+  const twiceFile = path.join(tmpRoot, 'twice.mp3');
+  await fsp.copyFile(path.join(DEMO_DIR, 'Jazz Favorites', '01 - Take Five.mp3'), twiceFile);
+  await assert.rejects(
+    inspectAudioFile(twiceFile, 'mp3', {
+      retryDelayMs: 2,
+      duringRead: async (attempt, filePath) => { await fsp.appendFile(filePath, Buffer.from(`x${attempt}`)); },
+    }),
+    /File changed twice while reading/i,
+  );
+  console.log('ok  scan retries one unstable read and refuses a file that keeps changing');
+
+  // ---------- Local server: catalog, acoustic recognition, saved choices, safety ----------
+  const musicA = path.join(tmpRoot, 'Music');
+  await fsp.cp(DEMO_DIR, musicA, { recursive: true });
+  const musicBefore = await snapshot(musicA);
+
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const server1 = startServer(port, stateDir);
+  servers.push(server1);
+  await waitForServer(base, server1);
+
+  const health = await api(base, '/api/health');
+  assert.equal(health.data.catalog, true);
+  assert.equal(health.data.acoustic, true);
+  assert.equal(health.data.safeFiles, true);
+  assert.equal(health.data.catalogVersion, 1);
+
+  const first = await runScanData(base, { paths: [musicA] });
+  const scanA = first.result;
+  assert.equal(scanA.stats.totalFiles, 27);
+  assert.equal(scanA.stats.reusedFiles, 0, 'first scan should read every file');
+  assert.equal(scanA.stats.scannedFiles, 27);
+  assert.equal(scanA.stats.rootsCount, 1);
+  assert.equal(scanA.roots.length, 1);
+  assert.equal(scanA.rootPath, await fsp.realpath(musicA));
+  const takeOrig = findTrack(scanA, 'Jazz Favorites/01 - Take Five.mp3');
+  const takeCopy = findTrack(scanA, 'Jazz Favorites - Copy (1)/01 - Take Five.mp3');
+  const remaster = findTrack(scanA, 'Unsorted/Take Five (Remastered).mp3');
+  const freeM4p = findTrack(scanA, 'iTunes/Sam Cooke - Portrait of a Legend/01 - Mona Lisa.m4p');
+  const lockedM4p = findTrack(scanA, 'iTunes/Sam Cooke - Portrait of a Legend/02 - You Send Me.m4p');
+  assert.equal(takeOrig.localRel, takeOrig.relPath);
+  assert.equal(takeOrig.rootName, 'Music');
+  const catalog1 = await api(base, '/api/catalog');
+  assert.equal(catalog1.data.counts.files, 27);
+  assert.equal(catalog1.data.roots.length, 1);
+  assert.equal(catalog1.data.latestScan.trackCount, 27);
+  assert.ok(fs.existsSync(path.join(stateDir, 'catalog.sqlite3')));
+  console.log('ok  first scan saves files, roots and scan metadata to catalog.sqlite3');
+
+  const overlap = await Promise.all([
+    postJson(base, '/api/scan', { paths: [musicA] }),
+    postJson(base, '/api/scan', { paths: [musicA] }),
+  ]);
+  assert.deepEqual(overlap.map((item) => item.status).sort((a, b) => a - b), [202, 409], `expected one scan to start and one to be refused: ${JSON.stringify(overlap.map((item) => item.data))}`);
+  const acceptedOverlap = overlap.find((item) => item.status === 202);
+  const refusedOverlap = overlap.find((item) => item.status === 409);
+  assert.match(refusedOverlap.data.error, /already running/i);
+  const overlapData = await waitScanData(base, acceptedOverlap.data.scanId);
+  assert.equal(overlapData.result.tracks.length, 27);
+  const catalogAfterOverlap = await api(base, '/api/catalog');
+  assert.equal(catalogAfterOverlap.data.counts.files, 27, 'an overlapping scan must not prune catalog files');
+  assert.equal(catalogAfterOverlap.data.latestScan.trackCount, 27);
+  console.log('ok  overlapping scans are refused and the catalog keeps all 27 files');
+
+  const audioAll = await runAudioAnalyze(base, scanA.id);
+  assert.equal(audioAll.analyzed, 26);
+  assert.equal(audioAll.failed.length, 1);
+  assert.equal(audioAll.failed[0].trackId, lockedM4p.id);
+  assert.equal(audioAll.state.groups.length, 9);
+  assert.equal(audioAll.state.fingerprintedCount, 26);
+  const acousticGroups = audioAll.state.acousticGroups;
+  assert.equal(acousticGroups.length, 2, `expected Take Five and Blue Moon acoustic matches, got ${JSON.stringify(acousticGroups)}`);
+  const takeAcoustic = acousticGroups.find((group) => group.trackIds.includes(remaster.id));
+  assert.ok(takeAcoustic, 'the remastered Take Five should match the original by sound');
+  assert.ok(takeAcoustic.trackIds.includes(takeOrig.id) && takeAcoustic.trackIds.includes(takeCopy.id));
+  assert.ok(takeAcoustic.alignment >= 0.35 && takeAcoustic.confidence === 'strong');
+  assert.notEqual(audioAll.state.byTrack[takeOrig.id].audioKey, audioAll.state.byTrack[remaster.id].audioKey, 'the remaster has different decoded samples');
+  const blueAcoustic = acousticGroups.find((group) => group.trackIds.includes(freeM4p.id));
+  assert.ok(blueAcoustic, 'the DRM-free M4P and Blue Moon share the demo recording');
+  const wonderful = findTrack(scanA, 'Jazz Favorites/02 What A Wonderful World.mp3');
+  assert.ok(!acousticGroups.some((group) => group.trackIds.includes(wonderful.id)), 'unrelated songs must not be grouped by sound');
+  const catalog2 = await api(base, '/api/catalog');
+  assert.ok(catalog2.data.counts.audioCache > 0 && catalog2.data.counts.fingerprints > 0);
+  console.log('ok  acoustic recognition matches remaster/copies, rejects unrelated audio and caches results');
+
+  const takeExactGroup = audioAll.state.groups.find((group) => group.trackIds.includes(takeOrig.id));
+  assert.ok(takeExactGroup);
+  const badPrefAudio = await postJson(base, `/api/scans/${scanA.id}/preferences`, { kind: 'audio', key: 'not-an-audio-key', trackId: takeOrig.id });
+  assert.equal(badPrefAudio.status, 400);
+  const badPrefAcoustic = await postJson(base, `/api/scans/${scanA.id}/preferences`, { kind: 'acoustic', key: 'not-an-acoustic-key', trackId: takeOrig.id });
+  assert.equal(badPrefAcoustic.status, 400);
+  const badPrefExact = await postJson(base, `/api/scans/${scanA.id}/preferences`, { kind: 'exact', key: takeOrig.hash, trackId: remaster.id });
+  assert.equal(badPrefExact.status, 400);
+  const badPrefMissingTrack = await postJson(base, `/api/scans/${scanA.id}/preferences`, { kind: 'acoustic', key: blueAcoustic.key });
+  assert.equal(badPrefMissingTrack.status, 400);
+  assert.equal((await api(base, '/api/catalog')).data.counts.choices, 0, 'invalid preferences must not create catalog rows');
+  const pref1 = await postJson(base, `/api/scans/${scanA.id}/preferences`, { kind: 'exact', key: takeOrig.hash, trackId: takeOrig.id });
+  assert.equal(pref1.status, 200);
+  const pref2 = await postJson(base, `/api/scans/${scanA.id}/preferences`, { kind: 'audio', key: takeExactGroup.audioKey, trackId: takeOrig.id });
+  assert.equal(pref2.status, 200);
+  const pref3 = await postJson(base, `/api/scans/${scanA.id}/preferences`, { kind: 'acoustic', key: blueAcoustic.key, trackId: freeM4p.id });
+  assert.equal(pref3.status, 200);
+  assert.equal(pref3.data.choices.acousticChoices[blueAcoustic.key], freeM4p.id);
+  assert.equal(pref3.data.choices.audioChoices[takeExactGroup.audioKey], takeOrig.id);
+  assert.equal(pref3.data.choices.keeperByHash[takeOrig.hash], takeOrig.id);
+  const prefCleared = await postJson(base, `/api/scans/${scanA.id}/preferences`, { kind: 'acoustic', key: blueAcoustic.key, trackId: null });
+  assert.equal(prefCleared.status, 200);
+  assert.equal(prefCleared.data.choices.acousticChoices[blueAcoustic.key], undefined);
+  const pref4 = await postJson(base, `/api/scans/${scanA.id}/preferences`, { kind: 'acoustic', key: blueAcoustic.key, trackId: freeM4p.id });
+  assert.equal(pref4.status, 200);
+  assert.equal(pref4.data.choices.acousticChoices[blueAcoustic.key], freeM4p.id);
+  const catalog3 = await api(base, '/api/catalog');
+  assert.ok(catalog3.data.counts.choices >= 3);
+  console.log('ok  exact, decoded-audio and acoustic choices are saved in the catalog');
+
+  const protectedOut = path.join(tmpRoot, 'Protected Output');
+  const protectedConvert = await runConversion(base, scanA.id, {
+    format: 'mp3-320',
+    outputDir: protectedOut,
+    entries: [{ id: lockedM4p.id, metadata: { ...lockedM4p.tags, cover: { kind: 'keep' } } }],
+  });
+  assert.equal(protectedConvert.convertedCount, 0);
+  assert.equal(protectedConvert.failedCount, 1);
+  assert.equal(protectedConvert.items[0].error, DRM_REASON);
+  assert.deepEqual(await listFiles(protectedOut), ['_Muzer-convert-report.csv', '_Muzer-manifest.json']);
+  console.log('ok  protected M4P is still refused with the exact DRM message');
+
+  await stopServer(server1);
+
+  // ---------- Restart: auto restore, incremental scan, saved choices ----------
+  const port2 = await freePort();
+  const base2 = `http://127.0.0.1:${port2}`;
+  const server2 = startServer(port2, stateDir);
+  servers.push(server2);
+  await waitForServer(base2, server2);
+
+  const catalogAfter = await api(base2, '/api/catalog');
+  assert.ok(catalogAfter.data.latestScan, 'latest scan should survive a restart');
+  assert.equal(catalogAfter.data.counts.files, 27);
+  assert.ok(catalogAfter.data.events.some((event) => event.type === 'scan'));
+
+  const opened = await postJson(base2, '/api/catalog/open', {});
+  assert.equal(opened.status, 200, `catalog open failed: ${JSON.stringify(opened.data)}`);
+  assert.equal(opened.data.result.restored, true);
+  assert.equal(opened.data.result.tracks.length, 27);
+  assert.ok(opened.data.initialAudioState, 'cached audio state should load with the catalog');
+  assert.equal(opened.data.initialAudioState.analyzedCount, 26);
+  assert.equal(opened.data.initialAudioState.acousticGroups.length, 2);
+  assert.equal(opened.data.initialChoices.keeperByHash[takeOrig.hash], takeOrig.id);
+  assert.equal(opened.data.initialChoices.audioChoices[takeExactGroup.audioKey], takeOrig.id);
+  assert.equal(opened.data.initialChoices.acousticChoices[blueAcoustic.key], freeM4p.id);
+  console.log('ok  server restart restores the catalog, audio results and saved choices');
+
+  const incremental = await runScanData(base2, { paths: [musicA] });
+  assert.equal(incremental.result.stats.totalFiles, 27);
+  assert.equal(incremental.result.stats.reusedFiles, 27, 'unchanged files should reuse catalog records');
+  assert.equal(incremental.result.stats.scannedFiles, 0);
+  assert.equal(incremental.result.stats.retriedFiles, 0);
+  assert.equal(incremental.result.stats.failedReads, 0);
+  assert.ok(incremental.initialAudioState, 'cached audio state should be ready after an incremental scan');
+  assert.equal(incremental.initialAudioState.analyzedCount, 26);
+  const incTakeOrig = findTrack(incremental.result, 'Jazz Favorites/01 - Take Five.mp3');
+  const incFreeM4p = findTrack(incremental.result, 'iTunes/Sam Cooke - Portrait of a Legend/01 - Mona Lisa.m4p');
+  assert.equal(incTakeOrig.hash, takeOrig.hash);
+  assert.equal(incremental.initialChoices.keeperByHash[takeOrig.hash], incTakeOrig.id);
+  assert.equal(incremental.initialChoices.acousticChoices[blueAcoustic.key], incFreeM4p.id);
+  console.log('ok  incremental scan reuses 27 of 27 unchanged files and keeps saved choices');
+
+  const changedRel = 'Jazz Favorites/03 - Fly Me To The Moon.mp3';
+  const changedPath = path.join(musicA, ...changedRel.split('/'));
+  const originalStat = await fsp.stat(changedPath);
+  await fsp.utimes(changedPath, originalStat.atime, new Date(originalStat.mtimeMs + 5000));
+  const partly = await runScanData(base2, { paths: [musicA] });
+  assert.equal(partly.result.stats.totalFiles, 27);
+  assert.equal(partly.result.stats.reusedFiles, 26, 'only the changed file should be read again');
+  assert.equal(partly.result.stats.scannedFiles, 1);
+  await fsp.utimes(changedPath, originalStat.atime, originalStat.mtime);
+  console.log('ok  a changed file is rescanned while the other 26 records are reused');
+
+  // ---------- Multiple source folders ----------
+  const multiA = path.join(tmpRoot, 'Multi A');
+  const multiB = path.join(tmpRoot, 'Multi B');
+  await fsp.mkdir(path.join(multiA, 'Jazz'), { recursive: true });
+  await fsp.mkdir(path.join(multiB, 'Remasters'), { recursive: true });
+  await fsp.copyFile(path.join(musicA, 'Jazz Favorites', '01 - Take Five.mp3'), path.join(multiA, 'Jazz', '01 - Take Five.mp3'));
+  await fsp.copyFile(path.join(musicA, 'Unsorted', 'Take Five (Remastered).mp3'), path.join(multiB, 'Remasters', '03 - Take Five (Remastered).mp3'));
+  const multiBeforeA = await snapshot(multiA);
+  const multiBeforeB = await snapshot(multiB);
+
+  const multiScanData = await runScanData(base2, { paths: [multiA, multiB] });
+  const multiScan = multiScanData.result;
+  assert.equal(multiScan.stats.totalFiles, 2);
+  assert.equal(multiScan.stats.rootsCount, 2);
+  assert.equal(multiScan.roots.length, 2);
+  assert.deepEqual(multiScan.roots.map((root) => root.name).sort(), ['Multi A', 'Multi B']);
+  const multiTrackA = findTrack(multiScan, 'Multi A/Jazz/01 - Take Five.mp3');
+  const multiTrackB = findTrack(multiScan, 'Multi B/Remasters/03 - Take Five (Remastered).mp3');
+  assert.equal(multiTrackA.localRel, 'Jazz/01 - Take Five.mp3');
+  assert.equal(multiTrackB.localRel, 'Remasters/03 - Take Five (Remastered).mp3');
+  assert.equal(multiTrackA.rootName, 'Multi A');
+  assert.equal(multiTrackB.rootName, 'Multi B');
+  assert.equal(multiTrackA.rootPath, await fsp.realpath(multiA));
+  assert.equal(multiTrackB.rootPath, await fsp.realpath(multiB));
+  const rootsAfterMulti = await api(base2, '/api/catalog/roots');
+  assert.deepEqual(rootsAfterMulti.data.roots.map((root) => root.name).sort(), ['Multi A', 'Multi B']);
+  const multiC = path.join(tmpRoot, 'Multi C');
+  await fsp.mkdir(multiC, { recursive: true });
+  const addedRoot = await postJson(base2, '/api/catalog/roots', { paths: [multiC] });
+  assert.equal(addedRoot.status, 200);
+  const catalogWithAddedRoot = await api(base2, '/api/catalog');
+  assert.deepEqual(catalogWithAddedRoot.data.latestScan.roots.map((root) => root.name).sort(), ['Multi A', 'Multi B', 'Multi C']);
+  assert.equal(catalogWithAddedRoot.data.counts.files, 2);
+  const removedEmptyRoot = await api(base2, '/api/catalog/roots', {
+    method: 'DELETE',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: multiC }),
+  });
+  assert.equal(removedEmptyRoot.status, 200);
+  const catalogAfterEmptyRemove = await api(base2, '/api/catalog');
+  assert.deepEqual(catalogAfterEmptyRemove.data.latestScan.roots.map((root) => root.name).sort(), ['Multi A', 'Multi B']);
+  console.log('ok  multiple source folders scan together with root-prefixed display paths');
+
+  const multiAudio = await runAudioAnalyze(base2, multiScan.id);
+  assert.equal(multiAudio.analyzed, 2);
+  assert.equal(multiAudio.failed.length, 0);
+  assert.equal(multiAudio.state.groups.length, 0, 'the two files have different decoded samples');
+  assert.equal(multiAudio.state.acousticGroups.length, 1, 'sound recognition should match across the two roots');
+  assert.ok(multiAudio.state.acousticGroups[0].trackIds.includes(multiTrackA.id));
+  assert.ok(multiAudio.state.acousticGroups[0].trackIds.includes(multiTrackB.id));
+
+  const streamRes = await api(base2, `/api/scans/${multiScan.id}/audio/${multiTrackB.id}`, { headers: { Range: 'bytes=0-99' } });
+  assert.equal(streamRes.status, 206);
+  const streamBytes = Buffer.from(await (await fetch(`${base2}/api/scans/${multiScan.id}/audio/${multiTrackB.id}`, { headers: { Range: 'bytes=0-99' } })).arrayBuffer());
+  assert.equal(streamBytes.length, 100);
+  assert.deepEqual(streamBytes, (await fsp.readFile(path.join(multiB, 'Remasters', '03 - Take Five (Remastered).mp3'))).subarray(0, 100));
+
+  const insideMulti = await postJson(base2, `/api/scans/${multiScan.id}/export`, {
+    outputDir: path.join(multiB, 'Clean'),
+    organize: true,
+    entries: [{ id: multiTrackB.id, dirty: false, metadata: { cover: { kind: 'keep' } } }],
+  });
+  assert.equal(insideMulti.status, 400);
+  assert.match(insideMulti.data.error, /outside the music folder/i);
+
+  const multiOut = path.join(tmpRoot, 'Multi Output');
+  const multiExport = await runExport(base2, multiScan.id, {
+    outputDir: multiOut,
+    organize: true,
+    entries: [{ id: multiTrackB.id, dirty: false, metadata: { cover: { kind: 'keep' } } }],
+  });
+  assert.equal(multiExport.exportedCount, 1, `multi-root export failed: ${JSON.stringify(multiExport.warnings)}`);
+  assert.equal(multiExport.failedCount, 0);
+  assert.deepEqual(await snapshot(multiA), multiBeforeA);
+  assert.deepEqual(await snapshot(multiB), multiBeforeB);
+  const removedRoot = await api(base2, '/api/catalog/roots', {
+    method: 'DELETE',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: multiB }),
+  });
+  assert.equal(removedRoot.status, 200);
+  assert.deepEqual(removedRoot.data.roots.map((root) => root.name), ['Multi A']);
+  const catalogAfterRemove = await api(base2, '/api/catalog');
+  assert.deepEqual(catalogAfterRemove.data.latestScan.roots.map((root) => root.name), ['Multi A']);
+  assert.equal(catalogAfterRemove.data.latestScan.rootName, 'Multi A');
+  assert.equal(catalogAfterRemove.data.latestScan.trackCount, 1);
+  assert.equal(catalogAfterRemove.data.counts.files, 1);
+  const restoredMulti = await postJson(base2, '/api/catalog/open', {});
+  assert.equal(restoredMulti.status, 200, `multi-root restore failed: ${JSON.stringify(restoredMulti.data)}`);
+  assert.deepEqual(restoredMulti.data.result.roots.map((root) => root.name), ['Multi A']);
+  assert.deepEqual(restoredMulti.data.result.tracks.map((track) => track.localRel), ['Jazz/01 - Take Five.mp3']);
+  const reopenedMulti = await postJson(base2, '/api/catalog/open', { scanId: restoredMulti.data.scanId });
+  assert.equal(reopenedMulti.status, 200);
+  const unknownOpen = await postJson(base2, '/api/catalog/open', { scanId: 'missing-scan-id' });
+  assert.equal(unknownOpen.status, 404);
+  const removedAll = await api(base2, '/api/catalog/roots', {
+    method: 'DELETE',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: multiA }),
+  });
+  assert.equal(removedAll.status, 200);
+  assert.deepEqual(removedAll.data.roots, []);
+  const catalogEmpty = await api(base2, '/api/catalog');
+  assert.equal(catalogEmpty.data.latestScan, null);
+  assert.equal(catalogEmpty.data.counts.files, 0);
+  assert.equal((await postJson(base2, '/api/catalog/open', {})).status, 404);
+  console.log('ok  multi-root streaming, export, root protection and root removal work');
+
+  // ---------- Symlink, linked-root, output-link and changed-source protection ----------
+  const outsideDir = path.join(tmpRoot, 'Outside');
+  await fsp.mkdir(outsideDir, { recursive: true });
+  const outsideSong = path.join(outsideDir, 'Outside Song.mp3');
+  await fsp.copyFile(path.join(musicA, 'Jazz Favorites', '01 - Take Five.mp3'), outsideSong);
+  const safeRoot = path.join(tmpRoot, 'Safe Music');
+  await fsp.mkdir(safeRoot, { recursive: true });
+  const safeSong = path.join(safeRoot, 'Safe Song.mp3');
+  await fsp.copyFile(path.join(musicA, 'Jazz Favorites', '03 - Fly Me To The Moon.mp3'), safeSong);
+  let symlinkSupported = true;
+  try {
+    await fsp.symlink(outsideSong, path.join(safeRoot, 'linked-song.mp3'));
+    await fsp.symlink(outsideDir, path.join(safeRoot, 'linked-folder'));
+  } catch (error) {
+    if (error.code === 'EPERM' || error.code === 'EACCES') symlinkSupported = false;
+    else throw error;
+  }
+  const safeScanData = await runScanData(base2, { paths: [safeRoot] });
+  const safeScan = safeScanData.result;
+  assert.equal(safeScan.tracks.length, 1, 'linked audio must not be scanned');
+  if (symlinkSupported) {
+    assert.ok(safeScan.stats.skippedLinks >= 2, `expected skipped links, got ${safeScan.stats.skippedLinks}`);
+    assert.ok(safeScan.warnings.some((warning) => /linked item/i.test(warning)));
+    const linkRoot = path.join(tmpRoot, 'Linked Root');
+    await fsp.symlink(safeRoot, linkRoot);
+    const linkedRoot = await postJson(base2, '/api/scan', { paths: [linkRoot] });
+    assert.equal(linkedRoot.status, 400);
+    assert.match(linkedRoot.data.error, /Linked folders are not allowed/i);
+  }
+  const safeTrack = safeScan.tracks[0];
+
+  const realOut = path.join(tmpRoot, 'Real Output');
+  await fsp.mkdir(realOut, { recursive: true });
+  if (symlinkSupported) {
+    const linkOut = path.join(tmpRoot, 'Linked Output');
+    await fsp.symlink(realOut, linkOut);
+    const linkedOut = await postJson(base2, `/api/scans/${safeScan.id}/export`, {
+      outputDir: linkOut,
+      organize: true,
+      entries: [{ id: safeTrack.id, dirty: false, metadata: { cover: { kind: 'keep' } } }],
+    });
+    assert.equal(linkedOut.status, 400);
+    assert.match(linkedOut.data.error, /not a link/i);
+    assert.deepEqual(await listFiles(realOut), [], 'a linked output must not receive files');
+  }
+
+  const safeBytesBefore = await fsp.readFile(safeSong);
+  await fsp.appendFile(safeSong, Buffer.from('changed after scan'));
+  const changedOut = path.join(tmpRoot, 'Changed Output');
+  const changedExport = await runExport(base2, safeScan.id, {
+    outputDir: changedOut,
+    organize: true,
+    entries: [{ id: safeTrack.id, dirty: false, metadata: { cover: { kind: 'keep' } } }],
+  });
+  assert.equal(changedExport.exportedCount, 0);
+  assert.equal(changedExport.failedCount, 1);
+  assert.match(changedExport.items[0].error, /original file changed/i);
+  assert.deepEqual(await listFiles(changedOut), ['_Muzer-manifest.json', '_Muzer-report.csv'], 'a changed source must not leave an audio file behind');
+
+  const changedConvertOut = path.join(tmpRoot, 'Changed Convert Output');
+  const changedConvert = await runConversion(base2, safeScan.id, {
+    format: 'flac',
+    outputDir: changedConvertOut,
+    entries: [{ id: safeTrack.id, metadata: { cover: { kind: 'keep' } } }],
+  });
+  assert.equal(changedConvert.convertedCount, 0);
+  assert.equal(changedConvert.failedCount, 1);
+  assert.match(changedConvert.items[0].error, /original file changed/i);
+  assert.deepEqual(await listFiles(changedConvertOut), ['_Muzer-convert-report.csv', '_Muzer-manifest.json']);
+  await fsp.writeFile(safeSong, safeBytesBefore);
+  console.log('ok  symlinks, linked roots and linked outputs are refused; changed sources abort copy and convert');
+
+  // Clean copy of the untouched main library must match every original byte and timestamp.
+  assert.deepEqual(await snapshot(musicA), musicBefore, 'original music files changed during the regression run');
+  console.log('ok  original music files are byte-for-byte and timestamp untouched');
+
+  await stopServer(server2);
+
+  // ---------- Corrupt catalog recovery ----------
+  const corruptState = path.join(tmpRoot, 'Corrupt State');
+  await fsp.mkdir(corruptState, { recursive: true });
+  await fsp.writeFile(path.join(corruptState, 'catalog.sqlite3'), 'this is not a sqlite catalog');
+  const port3 = await freePort();
+  const base3 = `http://127.0.0.1:${port3}`;
+  const server3 = startServer(port3, corruptState);
+  servers.push(server3);
+  await waitForServer(base3, server3);
+  const corruptHealth = await api(base3, '/api/health');
+  assert.equal(corruptHealth.data.catalog, true);
+  const corruptedAside = (await fsp.readdir(corruptState)).find((name) => name.startsWith('catalog.sqlite3.corrupt-'));
+  assert.ok(corruptedAside, 'a corrupt catalog should be moved aside');
+  const freshCatalog = await api(base3, '/api/catalog');
+  assert.equal(freshCatalog.data.counts.files, 0);
+  assert.equal(freshCatalog.data.latestScan, null);
+  await stopServer(server3);
+  console.log('ok  a corrupt catalog file is moved aside and a fresh catalog starts');
+
+  // ---------- Windows installer and build assets ----------
+  const winDir = path.join(ROOT, 'scripts', 'windows');
+  for (const file of ['installer.nsi', 'muzer.ico', 'build-windows.cmd', 'build-installer.mjs', 'make-ico.mjs', 'regression-windows.ps1']) {
+    assert.ok(fs.existsSync(path.join(winDir, file)), `missing Windows file: ${file}`);
+  }
+  const ico = await fsp.readFile(path.join(winDir, 'muzer.ico'));
+  assert.equal(ico.readUInt16LE(0), 0);
+  assert.equal(ico.readUInt16LE(2), 1, 'muzer.ico should be an icon file');
+  assert.equal(ico.readUInt16LE(4), 7, 'muzer.ico should contain seven sizes');
+  const icoSizes = new Set();
+  for (let i = 0; i < 7; i++) icoSizes.add(ico[6 + i * 16] === 0 ? 256 : ico[6 + i * 16]);
+  assert.deepEqual([...icoSizes].sort((a, b) => a - b), [16, 24, 32, 48, 64, 128, 256]);
+  const nsi = await fsp.readFile(path.join(winDir, 'installer.nsi'), 'utf8');
+  for (const needle of [
+    'Muzer-Setup-Windows-x64.exe', 'Muzer-Windows-x64.exe', '$LOCALAPPDATA\\Programs\\Muzer',
+    'Uninstall.exe', 'Muzer Demo.lnk', '--demo', 'RequestExecutionLevel user', 'HKCU',
+  ]) assert.ok(nsi.includes(needle), `installer.nsi missing: ${needle}`);
+  const cmd = await fsp.readFile(path.join(winDir, 'build-windows.cmd'), 'utf8');
+  for (const needle of ['npm ci', 'npm run build', 'scripts\\build-exe.mjs', 'makensis', 'build-installer.mjs']) {
+    assert.ok(cmd.includes(needle), `build-windows.cmd missing: ${needle}`);
+  }
+  const ps1 = await fsp.readFile(path.join(winDir, 'regression-windows.ps1'), 'utf8');
+  for (const needle of ['/api/health', '/api/scan', '/api/catalog/open', '/audio/analyze', 'catalog.sqlite3', 'reusedFiles', 'acousticGroups']) {
+    assert.ok(ps1.includes(needle), `regression-windows.ps1 missing: ${needle}`);
+  }
+  const buildExe = await fsp.readFile(path.join(ROOT, 'scripts', 'build-exe.mjs'), 'utf8');
+  assert.ok(buildExe.includes('sql-wasm.wasm') && buildExe.includes("'bin/sql-wasm.wasm'"), 'SEA build must include sql-wasm.wasm');
+  assert.throws(
+    () => verifySeaNodeVersions({ targetNodeVersion: 'v24.22.1', builderPath: 'host-node', builderVersion: 'v26.13.0' }),
+    /SEA blob must be made by Node v24\.22\.1/,
+    'SEA build must reject a builder Node that differs from the target runtime',
+  );
+  verifySeaNodeVersions({ targetNodeVersion: 'v24.22.1', builderPath: 'host-node', builderVersion: 'v24.22.1' });
+  assert.throws(
+    () => verifySeaNodeVersions({ targetNodeVersion: '', builderPath: 'host-node', builderVersion: 'v24.22.1' }),
+    /pass --node-version/,
+    'SEA cross-build must require the target Node version',
+  );
+  console.log('ok  SEA cross-build rejects a mismatched Node builder version');
+  const licenseCheck = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-license-inventory.mjs'), '--check'], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(licenseCheck.status, 0, `license inventory check failed:\n${licenseCheck.stdout}\n${licenseCheck.stderr}`);
+  console.log('ok  license inventory matches production dependencies and copied license files');
+  const nsisVersion = spawnSync('makensis', ['-VERSION'], { encoding: 'utf8' });
+  if (nsisVersion.status === 0) {
+    const fakeApp = path.join(tmpRoot, 'FakeApp.exe');
+    await fsp.writeFile(fakeApp, 'MZ fake windows payload for installer compile check');
+    const setupOut = path.join(tmpRoot, 'TestSetup.exe');
+    const compiled = spawnSync(process.execPath, [
+      path.join(winDir, 'build-installer.mjs'), '--app', fakeApp, '--out', setupOut,
+    ], { cwd: ROOT, encoding: 'utf8' });
+    assert.equal(compiled.status, 0, `installer compile failed:\n${compiled.stdout}\n${compiled.stderr}`);
+    assert.ok(fs.statSync(setupOut).size > 10000, 'compiled installer should not be empty');
+    console.log('ok  NSIS installer compiles with the seven-size icon and uninstall registration');
+  } else {
+    console.log('skip NSIS compile check (makensis is not installed on this machine)');
+  }
+  console.log('ok  Windows installer scripts, icon, PowerShell regression and SEA wasm asset are present');
+
+  console.log('\nRegression test passed.');
+} catch (error) {
+  console.error('\nRegression test failed:', error?.stack || error);
+  for (const server of servers) {
+    if (server?.getLog()?.trim()) console.error(`--- server log ---\n${server.getLog().trim()}`);
+  }
+  process.exitCode = 1;
+} finally {
+  for (const server of servers) await stopServer(server);
+  if (tmpRoot) await fsp.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
+}

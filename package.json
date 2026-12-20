@@ -1,0 +1,51 @@
+{
+  "name": "muzer",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Muzer: a calm, local music library cleaner. Complete tags, find duplicate folders, split old tape captures into songs, and export a tidy copy.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c green,cyan \"node --watch server/index.mjs\" \"vite --host 0.0.0.0\"",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server/index.mjs",
+    "preview": "vite preview --host 0.0.0.0",
+    "smoke": "node scripts/smoke.mjs",
+    "regression": "node scripts/regression.mjs",
+    "test": "npm run smoke && npm run regression",
+    "test:browser": "npm run build && playwright test",
+    "demo": "node scripts/build-demo.mjs",
+    "windows:icon": "node scripts/windows/make-ico.mjs",
+    "windows:installer": "node scripts/windows/build-installer.mjs",
+    "licenses:build": "node scripts/build-license-inventory.mjs",
+    "licenses:check": "node scripts/build-license-inventory.mjs --check",
+    "exe": "npm run build && node scripts/build-exe.mjs"
+  },
+  "optionalDependencies": {
+    "ffmpeg-static": "5.3.0"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "express": "^5.3.0",
+    "lucide-react": "^1.94.0",
+    "music-metadata": "^13.6.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

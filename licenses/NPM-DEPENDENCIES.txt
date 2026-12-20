@@ -1,0 +1,110 @@
+Muzer — production npm dependency inventory
+
+This list covers the production dependency closure of the Muzer server and web app,
+including runtime packages and their type packages and install-time helpers.
+Each package keeps its own license. When a package ships a license file, that file
+is copied unmodified under licenses/npm/. Packages without a separate file keep the
+license stated in their package metadata and package page listed below.
+
+@borewit/text-codec@0.2.3 — MIT — https://www.npmjs.com/package/@borewit/text-codec/v/0.2.3 — licenses/npm/borewit__text-codec-0.2.3.txt
+@derhuerst/http-basic@8.2.4 — MIT — https://www.npmjs.com/package/@derhuerst/http-basic/v/8.2.4 — licenses/npm/derhuerst__http-basic-8.2.4.txt
+@fontsource-variable/dm-sans@5.3.1 — OFL-1.1 — https://www.npmjs.com/package/@fontsource-variable/dm-sans/v/5.3.1 — licenses/npm/fontsource-variable__dm-sans-5.3.1.txt
+@fontsource-variable/fraunces@5.3.2 — OFL-1.1 — https://www.npmjs.com/package/@fontsource-variable/fraunces/v/5.3.2 — licenses/npm/fontsource-variable__fraunces-5.3.2.txt
+@tokenizer/token@1.0.0 — MIT — https://www.npmjs.com/package/@tokenizer/token/v/1.0.0 — licenses/npm/tokenizer__token-1.0.0.txt
+@types/node@10.17.60 — MIT — https://www.npmjs.com/package/@types/node/v/10.17.60 — licenses/npm/types__node-10.17.60.txt
+@types/react@19.3.4 — MIT — https://www.npmjs.com/package/@types/react/v/19.3.4 — licenses/npm/types__react-19.3.4.txt
+accepts@2.0.0 — MIT — https://www.npmjs.com/package/accepts/v/2.0.0 — licenses/npm/accepts-2.0.0.txt
+agent-base@6.0.2 — MIT — https://www.npmjs.com/package/agent-base/v/6.0.2
+body-parser@2.4.0 — MIT — https://www.npmjs.com/package/body-parser/v/2.4.0 — licenses/npm/body-parser-2.4.0.txt
+buffer-from@1.1.2 — MIT — https://www.npmjs.com/package/buffer-from/v/1.1.2 — licenses/npm/buffer-from-1.1.2.txt
+bytes@3.1.2 — MIT — https://www.npmjs.com/package/bytes/v/3.1.2 — licenses/npm/bytes-3.1.2.txt
+call-bind-apply-helpers@1.0.2 — MIT — https://www.npmjs.com/package/call-bind-apply-helpers/v/1.0.2 — licenses/npm/call-bind-apply-helpers-1.0.2.txt
+call-bound@1.0.4 — MIT — https://www.npmjs.com/package/call-bound/v/1.0.4 — licenses/npm/call-bound-1.0.4.txt
+caseless@0.12.0 — Apache-2.0 — https://www.npmjs.com/package/caseless/v/0.12.0 — licenses/npm/caseless-0.12.0.txt
+concat-stream@2.0.0 — MIT — https://www.npmjs.com/package/concat-stream/v/2.0.0 — licenses/npm/concat-stream-2.0.0.txt
+content-disposition@2.0.1 — MIT — https://www.npmjs.com/package/content-disposition/v/2.0.1 — licenses/npm/content-disposition-2.0.1.txt
+content-type@2.1.0 — MIT — https://www.npmjs.com/package/content-type/v/2.1.0 — licenses/npm/content-type-2.1.0.txt
+cookie-signature@1.2.2 — MIT — https://www.npmjs.com/package/cookie-signature/v/1.2.2 — licenses/npm/cookie-signature-1.2.2.txt
+cookie@0.7.2 — MIT — https://www.npmjs.com/package/cookie/v/0.7.2 — licenses/npm/cookie-0.7.2.txt
+csstype@3.2.4 — MIT — https://www.npmjs.com/package/csstype/v/3.2.4 — licenses/npm/csstype-3.2.4.txt
+debug@4.4.3 — MIT — https://www.npmjs.com/package/debug/v/4.4.3 — licenses/npm/debug-4.4.3.txt
+depd@2.0.0 — MIT — https://www.npmjs.com/package/depd/v/2.0.0 — licenses/npm/depd-2.0.0.txt
+dunder-proto@1.0.1 — MIT — https://www.npmjs.com/package/dunder-proto/v/1.0.1 — licenses/npm/dunder-proto-1.0.1.txt
+ee-first@1.1.1 — MIT — https://www.npmjs.com/package/ee-first/v/1.1.1 — licenses/npm/ee-first-1.1.1.txt
+encodeurl@2.0.3 — MIT — https://www.npmjs.com/package/encodeurl/v/2.0.3 — licenses/npm/encodeurl-2.0.3.txt
+env-paths@2.2.1 — MIT — https://www.npmjs.com/package/env-paths/v/2.2.1 — licenses/npm/env-paths-2.2.1.txt
+es-define-property@1.0.1 — MIT — https://www.npmjs.com/package/es-define-property/v/1.0.1 — licenses/npm/es-define-property-1.0.1.txt
+es-errors@1.3.0 — MIT — https://www.npmjs.com/package/es-errors/v/1.3.0 — licenses/npm/es-errors-1.3.0.txt
+es-object-atoms@1.1.2 — MIT — https://www.npmjs.com/package/es-object-atoms/v/1.1.2 — licenses/npm/es-object-atoms-1.1.2.txt
+escape-html@1.0.3 — MIT — https://www.npmjs.com/package/escape-html/v/1.0.3 — licenses/npm/escape-html-1.0.3.txt
+etag@1.8.1 — MIT — https://www.npmjs.com/package/etag/v/1.8.1 — licenses/npm/etag-1.8.1.txt
+express@5.3.0 — MIT — https://www.npmjs.com/package/express/v/5.3.0 — licenses/npm/express-5.3.0.txt
+ffmpeg-static@5.3.0 — GPL-3.0-or-later — https://www.npmjs.com/package/ffmpeg-static/v/5.3.0 — licenses/npm/ffmpeg-static-5.3.0.txt
+finalhandler@2.1.1 — MIT — https://www.npmjs.com/package/finalhandler/v/2.1.1 — licenses/npm/finalhandler-2.1.1.txt
+forwarded@0.2.0 — MIT — https://www.npmjs.com/package/forwarded/v/0.2.0 — licenses/npm/forwarded-0.2.0.txt
+fresh@2.0.0 — MIT — https://www.npmjs.com/package/fresh/v/2.0.0 — licenses/npm/fresh-2.0.0.txt
+function-bind@1.1.2 — MIT — https://www.npmjs.com/package/function-bind/v/1.1.2 — licenses/npm/function-bind-1.1.2.txt
+get-intrinsic@1.3.0 — MIT — https://www.npmjs.com/package/get-intrinsic/v/1.3.0 — licenses/npm/get-intrinsic-1.3.0.txt
+get-proto@1.0.1 — MIT — https://www.npmjs.com/package/get-proto/v/1.0.1 — licenses/npm/get-proto-1.0.1.txt
+gopd@1.2.0 — MIT — https://www.npmjs.com/package/gopd/v/1.2.0 — licenses/npm/gopd-1.2.0.txt
+has-symbols@1.1.0 — MIT — https://www.npmjs.com/package/has-symbols/v/1.1.0 — licenses/npm/has-symbols-1.1.0.txt
+hasown@2.0.4 — MIT — https://www.npmjs.com/package/hasown/v/2.0.4 — licenses/npm/hasown-2.0.4.txt
+http-errors@2.0.1 — MIT — https://www.npmjs.com/package/http-errors/v/2.0.1 — licenses/npm/http-errors-2.0.1.txt
+http-response-object@3.0.2 — MIT — https://www.npmjs.com/package/http-response-object/v/3.0.2 — licenses/npm/http-response-object-3.0.2.txt
+https-proxy-agent@5.0.1 — MIT — https://www.npmjs.com/package/https-proxy-agent/v/5.0.1
+iconv-lite@0.7.3 — MIT — https://www.npmjs.com/package/iconv-lite/v/0.7.3 — licenses/npm/iconv-lite-0.7.3.txt
+ieee754@1.2.1 — BSD-3-Clause — https://www.npmjs.com/package/ieee754/v/1.2.1 — licenses/npm/ieee754-1.2.1.txt
+inherits@2.0.4 — ISC — https://www.npmjs.com/package/inherits/v/2.0.4 — licenses/npm/inherits-2.0.4.txt
+ipaddr.js@1.9.1 — MIT — https://www.npmjs.com/package/ipaddr.js/v/1.9.1 — licenses/npm/ipaddr.js-1.9.1.txt
+is-promise@4.0.0 — MIT — https://www.npmjs.com/package/is-promise/v/4.0.0 — licenses/npm/is-promise-4.0.0.txt
+lucide-react@1.94.0 — ISC — https://www.npmjs.com/package/lucide-react/v/1.94.0 — licenses/npm/lucide-react-1.94.0.txt
+math-intrinsics@1.1.0 — MIT — https://www.npmjs.com/package/math-intrinsics/v/1.1.0 — licenses/npm/math-intrinsics-1.1.0.txt
+media-typer@1.1.1 — MIT — https://www.npmjs.com/package/media-typer/v/1.1.1 — licenses/npm/media-typer-1.1.1.txt
+media-typer@2.0.0 — MIT — https://www.npmjs.com/package/media-typer/v/2.0.0 — licenses/npm/media-typer-2.0.0.txt
+merge-descriptors@2.0.0 — MIT — https://www.npmjs.com/package/merge-descriptors/v/2.0.0 — licenses/npm/merge-descriptors-2.0.0.txt
+mime-db@1.54.0 — MIT — https://www.npmjs.com/package/mime-db/v/1.54.0 — licenses/npm/mime-db-1.54.0.txt
+mime-types@3.0.2 — MIT — https://www.npmjs.com/package/mime-types/v/3.0.2 — licenses/npm/mime-types-3.0.2.txt
+ms@2.1.3 — MIT — https://www.npmjs.com/package/ms/v/2.1.3 — licenses/npm/ms-2.1.3.txt
+music-metadata@13.6.2 — MIT — https://www.npmjs.com/package/music-metadata/v/13.6.2 — licenses/npm/music-metadata-13.6.2.txt
+negotiator@1.1.0 — MIT — https://www.npmjs.com/package/negotiator/v/1.1.0 — licenses/npm/negotiator-1.1.0.txt
+object-inspect@1.14.0 — MIT — https://www.npmjs.com/package/object-inspect/v/1.14.0 — licenses/npm/object-inspect-1.14.0.txt
+obug@3.0.0 — MIT — https://www.npmjs.com/package/obug/v/3.0.0 — licenses/npm/obug-3.0.0.txt
+on-finished@2.4.2 — MIT — https://www.npmjs.com/package/on-finished/v/2.4.2 — licenses/npm/on-finished-2.4.2.txt
+once@1.4.0 — ISC — https://www.npmjs.com/package/once/v/1.4.0 — licenses/npm/once-1.4.0.txt
+parse-cache-control@1.0.1 — see package — https://www.npmjs.com/package/parse-cache-control/v/1.0.1 — licenses/npm/parse-cache-control-1.0.1.txt
+parseurl@1.3.3 — MIT — https://www.npmjs.com/package/parseurl/v/1.3.3 — licenses/npm/parseurl-1.3.3.txt
+path-to-regexp@8.4.2 — MIT — https://www.npmjs.com/package/path-to-regexp/v/8.4.2 — licenses/npm/path-to-regexp-8.4.2.txt
+progress@2.0.3 — MIT — https://www.npmjs.com/package/progress/v/2.0.3 — licenses/npm/progress-2.0.3.txt
+proxy-addr@2.0.8 — MIT — https://www.npmjs.com/package/proxy-addr/v/2.0.8 — licenses/npm/proxy-addr-2.0.8.txt
+qs@6.17.2 — BSD-3-Clause — https://www.npmjs.com/package/qs/v/6.17.2 — licenses/npm/qs-6.17.2.txt
+range-parser@1.3.0 — MIT — https://www.npmjs.com/package/range-parser/v/1.3.0 — licenses/npm/range-parser-1.3.0.txt
+raw-body@3.0.2 — MIT — https://www.npmjs.com/package/raw-body/v/3.0.2 — licenses/npm/raw-body-3.0.2.txt
+react-dom@19.3.1 — MIT — https://www.npmjs.com/package/react-dom/v/19.3.1 — licenses/npm/react-dom-19.3.1.txt
+react@19.3.1 — MIT — https://www.npmjs.com/package/react/v/19.3.1 — licenses/npm/react-19.3.1.txt
+readable-stream@3.6.2 — MIT — https://www.npmjs.com/package/readable-stream/v/3.6.2 — licenses/npm/readable-stream-3.6.2.txt
+router@2.3.0 — MIT — https://www.npmjs.com/package/router/v/2.3.0 — licenses/npm/router-2.3.0.txt
+safe-buffer@5.2.1 — MIT — https://www.npmjs.com/package/safe-buffer/v/5.2.1 — licenses/npm/safe-buffer-5.2.1.txt
+safer-buffer@2.1.2 — MIT — https://www.npmjs.com/package/safer-buffer/v/2.1.2 — licenses/npm/safer-buffer-2.1.2.txt
+scheduler@0.28.0 — MIT — https://www.npmjs.com/package/scheduler/v/0.28.0 — licenses/npm/scheduler-0.28.0.txt
+send@1.2.1 — MIT — https://www.npmjs.com/package/send/v/1.2.1 — licenses/npm/send-1.2.1.txt
+serve-static@2.2.1 — MIT — https://www.npmjs.com/package/serve-static/v/2.2.1 — licenses/npm/serve-static-2.2.1.txt
+setprototypeof@1.2.0 — ISC — https://www.npmjs.com/package/setprototypeof/v/1.2.0 — licenses/npm/setprototypeof-1.2.0.txt
+side-channel-list@1.0.1 — MIT — https://www.npmjs.com/package/side-channel-list/v/1.0.1 — licenses/npm/side-channel-list-1.0.1.txt
+side-channel-map@1.0.1 — MIT — https://www.npmjs.com/package/side-channel-map/v/1.0.1 — licenses/npm/side-channel-map-1.0.1.txt
+side-channel-weakmap@1.0.2 — MIT — https://www.npmjs.com/package/side-channel-weakmap/v/1.0.2 — licenses/npm/side-channel-weakmap-1.0.2.txt
+side-channel@1.1.1 — MIT — https://www.npmjs.com/package/side-channel/v/1.1.1 — licenses/npm/side-channel-1.1.1.txt
+sql.js@1.17.0 — MIT — https://www.npmjs.com/package/sql.js/v/1.17.0 — licenses/npm/sql.js-1.17.0.txt
+statuses@2.0.2 — MIT — https://www.npmjs.com/package/statuses/v/2.0.2 — licenses/npm/statuses-2.0.2.txt
+string_decoder@1.4.0 — MIT — https://www.npmjs.com/package/string_decoder/v/1.4.0 — licenses/npm/string_decoder-1.4.0.txt
+strtok3@10.10.1 — MIT — https://www.npmjs.com/package/strtok3/v/10.10.1 — licenses/npm/strtok3-10.10.1.txt
+toidentifier@1.0.1 — MIT — https://www.npmjs.com/package/toidentifier/v/1.0.1 — licenses/npm/toidentifier-1.0.1.txt
+token-types@6.2.1 — MIT — https://www.npmjs.com/package/token-types/v/6.2.1 — licenses/npm/token-types-6.2.1.txt
+type-is@2.1.0 — MIT — https://www.npmjs.com/package/type-is/v/2.1.0 — licenses/npm/type-is-2.1.0.txt
+typedarray@0.0.6 — MIT — https://www.npmjs.com/package/typedarray/v/0.0.6 — licenses/npm/typedarray-0.0.6.txt
+unpipe@1.0.0 — MIT — https://www.npmjs.com/package/unpipe/v/1.0.0 — licenses/npm/unpipe-1.0.0.txt
+util-deprecate@1.0.2 — MIT — https://www.npmjs.com/package/util-deprecate/v/1.0.2 — licenses/npm/util-deprecate-1.0.2.txt
+vary@1.1.2 — MIT — https://www.npmjs.com/package/vary/v/1.1.2 — licenses/npm/vary-1.1.2.txt
+win-guid@0.2.1 — MIT — https://www.npmjs.com/package/win-guid/v/0.2.1 — licenses/npm/win-guid-0.2.1.txt
+wrappy@1.0.2 — ISC — https://www.npmjs.com/package/wrappy/v/1.0.2 — licenses/npm/wrappy-1.0.2.txt
+
+Packages listed: 100. License files copied: 98.
