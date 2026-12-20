@@ -1,0 +1,54 @@
+name: Publish update
+on:
+  push:
+    paths:
+      - '.github/workflows/publish-update.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Download update files
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/muzer-publish
+          cd /tmp/muzer-publish
+          curl -fsSL --retry 5 --retry-delay 3 -o muzer-update-source.tar.gz "https://files.catbox.moe/y87hui.gz"
+          curl -fsSL --retry 5 --retry-delay 3 -o SHA256SUMS.txt "https://files.catbox.moe/ksje12.txt"
+          curl -fsSL --retry 5 --retry-delay 3 -o Muzer-Linux-x64 "https://temp.sh/Znhfp/Muzer-Linux-x64"
+          curl -fsSL --retry 5 --retry-delay 3 -o Muzer-Linux-x64.AppImage "https://temp.sh/TdrIg/Muzer-Linux-x64.AppImage"
+          curl -fsSL --retry 5 --retry-delay 3 -o Muzer-Windows-x64.exe "https://temp.sh/JFkey/Muzer-Windows-x64.exe"
+          curl -fsSL --retry 5 --retry-delay 3 -o Muzer-Setup-Windows-x64.exe "https://temp.sh/aAKQA/Muzer-Setup-Windows-x64.exe"
+          sha256sum -c SHA256SUMS.txt
+      - name: Verify source archive and apply it
+        run: |
+          set -euo pipefail
+          echo "2ffee8e4fe1f909dd5d7db762ed649f4366ba722dfb4a24a6e6654b2658709e3  /tmp/muzer-publish/muzer-update-source.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/muzer-publish/muzer-update-source.tar.gz -C .
+      - name: Upload release assets and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload v2.0.0 /tmp/muzer-publish/Muzer-Linux-x64 /tmp/muzer-publish/Muzer-Linux-x64.AppImage /tmp/muzer-publish/Muzer-Windows-x64.exe /tmp/muzer-publish/Muzer-Setup-Windows-x64.exe /tmp/muzer-publish/SHA256SUMS.txt --clobber --repo MadZombie83/Muzer
+          gh release edit v2.0.0 --repo MadZombie83/Muzer --notes-file docs/RELEASE-2.0.0.md
+      - name: Commit and push source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f .github/workflows/publish-update.yml
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No source changes to commit"
+          else
+            git commit -m "Add Tapes, CD and Vinyl/Records studios, AppImage and refreshed screenshots"
+            git push origin HEAD:main
+          fi
