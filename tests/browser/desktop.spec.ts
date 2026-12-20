@@ -103,12 +103,13 @@ test('Muzer Desktop protects its session, keeps a native catalog, scans local fi
     }
     expect(header.toString('utf8')).toBe('SQLite format 3\0');
 
-    const catalogCount = await page.evaluate(async () => {
+    const catalogResponse = await page.evaluate(async () => {
       const response = await fetch('/api/catalog');
-      const body = await response.json() as { counts: { files: number } };
-      return body.counts.files;
+      return { status: response.status, body: await response.text() };
     });
-    expect(catalogCount).toBe(105);
+    expect(catalogResponse.status, catalogResponse.body).toBe(200);
+    const catalogBody = JSON.parse(catalogResponse.body) as { counts: { files: number } };
+    expect(catalogBody.counts.files).toBe(105);
 
     // Library pages mount at most 100 rows and reset to the first page when the search changes.
     const nav = page.getByRole('navigation', { name: 'Workspace sections' });
