@@ -255,6 +255,23 @@ try {
   assert.equal(health.data.acoustic, true);
   assert.equal(health.data.safeFiles, true);
   assert.equal(health.data.catalogVersion, 1);
+  assert.equal(health.data.version, '2.0.0');
+  for (const [file, needle] of [
+    ['LICENSE.txt', /Muzer Source-Available Proprietary License/],
+    ['THIRD-PARTY-NOTICES.txt', /DEPENDENCY INVENTORY/],
+    ['PRIVACY.md', /Muzer privacy/],
+    ['SECURITY.md', /Report a security concern privately/],
+    ['SUPPORT.md', /Muzer support/],
+  ]) {
+    const doc = await fetch(`${base}/legal-files/${file}`);
+    assert.equal(doc.status, 200, `legal document should be served: ${file}`);
+    assert.match(await doc.text(), needle);
+  }
+  const inventoryDoc = await fetch(`${base}/legal-files/licenses/NPM-DEPENDENCIES.txt`);
+  assert.equal(inventoryDoc.status, 200, 'bundled npm license inventory should be served');
+  const badDoc = await fetch(`${base}/legal-files/package.json`);
+  assert.equal(badDoc.status, 404, 'only listed legal documents should be served');
+  console.log('ok  legal documents are served locally and health reports the package version');
 
   const first = await runScanData(base, { paths: [musicA] });
   const scanA = first.result;
@@ -629,6 +646,7 @@ try {
   for (const needle of [
     'Muzer-Setup-Windows-x64.exe', 'Muzer-Windows-x64.exe', '$LOCALAPPDATA\\Programs\\Muzer',
     'Uninstall.exe', 'Muzer Demo.lnk', '--demo', 'RequestExecutionLevel user', 'HKCU',
+    'MUI_PAGE_LICENSE', 'LICENSE.txt', 'Chezburber Studios', 'URLInfoAbout', 'URLUpdateInfo',
   ]) assert.ok(nsi.includes(needle), `installer.nsi missing: ${needle}`);
   const cmd = await fsp.readFile(path.join(winDir, 'build-windows.cmd'), 'utf8');
   for (const needle of ['npm ci', 'npm run build', 'scripts\\build-exe.mjs', 'makensis', 'build-installer.mjs']) {
@@ -640,6 +658,19 @@ try {
   }
   const buildExe = await fsp.readFile(path.join(ROOT, 'scripts', 'build-exe.mjs'), 'utf8');
   assert.ok(buildExe.includes('sql-wasm.wasm') && buildExe.includes("'bin/sql-wasm.wasm'"), 'SEA build must include sql-wasm.wasm');
+  assert.ok(buildExe.includes('RELEASE_DOCS') && buildExe.includes("'package.json'"), 'SEA build must include release documents and package.json');
+  const releaseDocsSource = await fsp.readFile(path.join(ROOT, 'scripts', 'release-docs.mjs'), 'utf8');
+  for (const doc of ['LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'PRIVACY.md', 'SECURITY.md', 'SUPPORT.md']) {
+    assert.ok(releaseDocsSource.includes(`'${doc}'`), `release document list must include ${doc}`);
+  }
+  assert.ok(buildExe.includes('`licenses/${rel}`') && buildExe.includes("path.join(ROOT, 'licenses')"), 'SEA build must include third-party license files');
+  const entrySource = await fsp.readFile(path.join(ROOT, 'scripts', 'exe', 'entry.mjs'), 'utf8');
+  for (const needle of ['--version', '--help', '__MUZER_VERSION__', 'github.com/MadZombie83/Muzer']) {
+    assert.ok(entrySource.includes(needle), `executable launcher missing: ${needle}`);
+  }
+  for (const doc of ['PRIVACY.md', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt']) {
+    assert.ok(fs.existsSync(path.join(ROOT, doc)), `missing release document: ${doc}`);
+  }
   assert.throws(
     () => verifySeaNodeVersions({ targetNodeVersion: 'v24.22.1', builderPath: 'host-node', builderVersion: 'v26.13.0' }),
     /SEA blob must be made by Node v24\.22\.1/,

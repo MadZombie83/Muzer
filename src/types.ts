@@ -1,3 +1,5 @@
+export type InfoPage = 'help' | 'about' | 'legal';
+
 export interface Health {
   ok: boolean;
   demoOnly: boolean;

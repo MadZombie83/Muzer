@@ -6,8 +6,9 @@ Muzer is free to use. Support is provided by Chezburber Studios as available; th
 
 1. Download the Windows installer (`Muzer-Setup-Windows-x64.exe`) or the Linux executable (`Muzer-Linux-x64`) from the [current release](https://github.com/MadZombie83/Muzer/releases/latest).
 2. Check the download against `SHA256SUMS.txt` on the release page. The Windows installer and app are unsigned, so Windows may show a SmartScreen warning.
-3. On Windows, run the installer and open **Muzer** from the Start Menu, or use **Muzer Demo** for the bundled demo library. On Linux, run `./Muzer-Linux-x64` (or add `--demo` for only the demo library).
-4. Your original music files are never changed or deleted. Keep your own backups before you reorganise a music folder.
+3. On Windows, run the installer and open **Muzer** from the Start Menu, or use **Muzer Demo** for the bundled demo library. On Linux, run `./Muzer-Linux-x64` (or add `--demo` for only the demo library). The installer shows the Muzer license before it copies files.
+4. Inside Muzer, use **Help**, **About** and **Legal** in the home screen footer or at the bottom of the workspace sidebar. Help includes quick start steps, data locations and troubleshooting. About shows your version and support links. Legal includes the full license, privacy policy and third-party notices for offline reading.
+5. Your original music files are never changed or deleted. Keep your own backups before you reorganise a music folder.
 
 ## Ask a question
 

@@ -2,7 +2,7 @@
 
 Developed by **Chezburber Studios**. Support: **chezburbermerch@gmail.com**.
 
-[Downloads](https://github.com/MadZombie83/Muzer/releases/latest) · [Release notes](docs/RELEASE-2.0.0.md) · [Support](SUPPORT.md) · [License](#license)
+[Downloads](https://github.com/MadZombie83/Muzer/releases/latest) · [Release notes](docs/RELEASE-2.0.0.md) · [Support](SUPPORT.md) · [Privacy](PRIVACY.md) · [License](#license)
 
 **Give every song its name back.** Muzer is a calm, private music library cleaner. It keeps a **persistent SQLite catalog** of your music, scans **one or more source folders** incrementally, finds duplicate files, copies and folders, **checks decoded audio and recognises the same recording across bitrates and remasters**, fills in missing or unclear tags, **turns old tape captures into separate, named songs**, **converts formats — including DRM-free M4P files** — and saves a verified clean copy. Every finished clean copy and conversion gets a receipt with checksums, so you can safely undo a run by moving it into a recovery folder. Strong file protection checks every source before use, writes to temporary files, publishes without overwriting and verifies the result. Your original music is never changed or deleted.
 
@@ -26,14 +26,15 @@ One self-contained file holds the server, the web app, the demo library, FFmpeg 
 
 Download the current release from [GitHub Releases](https://github.com/MadZombie83/Muzer/releases/latest):
 
-- `Muzer-Linux-x64` (235 MB) — rebuilt and tested with the SQLite catalog, acoustic recognition and file protection.
-- `Muzer-Windows-x64.exe` (184 MB) — built from the official Node.js 24.22.1 Windows binary and the Windows FFmpeg from `ffmpeg-static`, with the same catalog, acoustic and safety code. Verified under Wine 10 on Linux with the project PowerShell regression and demo scan; native Windows hardware was not available here. `Muzer-Setup-Windows-x64.exe` (74 MB) — per-user installer built with NSIS from that executable; verified under Wine 10 for install, shortcuts, registry entries, the installed regression and uninstall.
+- `Muzer-Linux-x64` (235.4 MB) — rebuilt and tested with the SQLite catalog, acoustic recognition, file protection, built-in Help/About/Legal and bundled legal documents.
+- `Muzer-Windows-x64.exe` (184.2 MB) — built from the official Node.js 24.22.1 Windows binary and the Windows FFmpeg from `ffmpeg-static`, with the same catalog, acoustic, safety, Help/About/Legal and bundled legal documents. Verified under Wine 10 on Linux with a packaged browser check and demo scan; native Windows hardware was not available here. `Muzer-Setup-Windows-x64.exe` (74.3 MB) — per-user installer built with NSIS from that executable, with the Muzer license page and publisher/URL metadata; verified under Wine 10 for install, shortcuts, registry entries, installed `--version` and uninstall.
 - `SHA256SUMS.txt` — checksums for the release files.
 
 ```bash
 ./Muzer-Linux-x64            # scan your own music folders
 ./Muzer-Linux-x64 --demo     # only the bundled demo library
 ./Muzer-Linux-x64 --help     # all options
+./Muzer-Linux-x64 --version  # print the version
 ```
 
 Muzer starts a local server on the first free port from 3000, opens your browser and prints the address. Keep the window open while you use it. On first start it unpacks its files to a local cache folder (`~/.cache/muzer` on Linux, `%LOCALAPPDATA%\Muzer` on Windows, `~/Library/Caches/Muzer` on macOS). You can change that folder with `MUZER_CACHE_DIR`. The SQLite catalog is saved at `<cache folder>/state/catalog.sqlite3`, beside `history.json`. Add `--no-open` to skip opening the browser and `--port 3000` to pick a port.
@@ -49,7 +50,7 @@ node scripts\build-exe.mjs --target win-x64
 node scripts\windows\build-installer.mjs
 ```
 
-The installer (`scripts/windows/installer.nsi`) is a per-user installer: it needs no administrator rights, installs `Muzer.exe` into `%LOCALAPPDATA%\Programs\Muzer`, adds **Muzer**, **Muzer Demo** (`--demo`) and uninstall shortcuts to the Start Menu, adds a Desktop shortcut, and registers an uninstaller in Windows Settings → Apps. Uninstalling removes the program and shortcuts only; your catalog, history and cache stay in `%LOCALAPPDATA%\Muzer`. The installer and app are unsigned, so Windows may show a SmartScreen warning; click **More info → Run anyway** only if you trust where you got the file.
+The installer (`scripts/windows/installer.nsi`) is a per-user installer: it needs no administrator rights, shows the Muzer license before copying files, installs `Muzer.exe` into `%LOCALAPPDATA%\Programs\Muzer`, adds **Muzer**, **Muzer Demo** (`--demo`) and uninstall shortcuts to the Start Menu, adds a Desktop shortcut, and registers an uninstaller in Windows Settings → Apps with publisher **Chezburber Studios** and project links. Uninstalling removes the program and shortcuts only; your catalog, history and cache stay in `%LOCALAPPDATA%\Muzer`. The installer and app are unsigned, so Windows may show a SmartScreen warning; click **More info → Run anyway** only if you trust where you got the file. The executable and installer carry the license, third-party notices, privacy and security policies, and the npm license inventory inside the package.
 
 After installing, run the Windows regression check from PowerShell. It copies the bundled demo library to a temporary folder, starts the installed or portable executable, checks the catalog and incremental scan, runs acoustic recognition, verifies the protected M4P refusal, restarts the app and reopens the saved catalog:
 
@@ -69,9 +70,9 @@ Node SEA blobs are tied to the exact Node.js version; the build script stops if 
 
 To rebuild the single-file executable on Windows, macOS or Linux: run `npm install`, then `npm run exe` on that computer. The script builds one native executable for the current system with the same contents (`release\\Muzer-Windows-x64.exe` on Windows). FFmpeg is downloaded for that system during `npm install`.
 
-What was checked on the Linux executable (from another working folder with a fresh cache): it starts with the embedded `sql-wasm.wasm`, serves the merged web app and app routes at `/`, creates `catalog.sqlite3`, scans the bundled library (27 files, 9 extra copies, 2 tapes, 2 M4P with 1 DRM-protected), decodes 26 files for Waveforms, finds 9 exact audio matches and 2 acoustic matches (including the remaster), refuses a second scan while the first is running, reuses all 27 unchanged files on a later scan, converts the DRM-free M4P to FLAC and refuses the protected M4P with the exact DRM message. Source-mode smoke and regression checks cover export verification, safe undo, corrupt-catalog recovery and the wider file-protection cases.
+What was checked on the Linux executable (from another working folder with a fresh cache): `--version` and `--help` show `2.0.0` and support/project details; it starts with the embedded `sql-wasm.wasm` and FFmpeg, serves the merged web app and app routes at `/`, serves legal files and the npm license inventory locally (`404` for an unknown license path), and a packaged browser check opened Help, About and Legal from the home screen and workspace sidebar, read the offline license, third-party, privacy and FFmpeg source text, scanned the 27-file demo library, decoded 26 files for Waveforms, found 9 exact audio matches and 2 acoustic matches (including the remaster), converted the DRM-free M4P and refused the protected M4P. Source-mode smoke and regression checks cover export verification, safe undo, corrupt-catalog recovery and the wider file-protection cases.
 
-What was checked on the Windows executable and installer under Wine 10 on Linux: the portable executable started, served the new palette and scanned the 27-file demo library; the PowerShell regression passed against both the portable executable and the installed copy (startup health, 27-file scan, incremental reuse, SQLite catalog, 26 decoded audio files, acoustic remaster match, protected M4P refusal, restart restore); the silent installer created the program, Start Menu and Desktop shortcuts and uninstall registry entries; the silent uninstaller removed the program, shortcuts and registry keys while keeping user data. These checks used Wine 10, not native Windows hardware.
+What was checked on the Windows executable and installer under Wine 10 on Linux: `--version` and `--help` show `2.0.0` and the new text; the portable executable started with a fresh cache, served the legal files and npm inventory and passed the packaged browser check for Help, About, Legal and the 27-file demo workspace; the NSIS installer compiled with the Muzer license page; the silent installer copied the exact executable, created Start Menu and Desktop shortcuts and uninstall registry entries with publisher Chezburber Studios and project/update URLs; the installed executable reported `Muzer 2.0.0`; the silent uninstaller removed the program, shortcuts and registry keys while keeping user data. These checks used Wine 10, not native Windows hardware.
 
 ## What it does
 
@@ -276,7 +277,7 @@ In this mode Muzer listens on `0.0.0.0`, only the bundled demo library can be sc
 
 ## Online lookup and privacy
 
-- Only text is sent to the catalog: the song title, artist and album (plus length for ranking when available). Tape Studio lookup sends only the words you type.
+- Only search text is sent to the catalog: the typed words, or the song title and artist. Album and length are compared locally for ranking and are not sent. Tape Studio lookup sends only the words you type.
 - Your audio files never leave the computer and are never uploaded anywhere.
 - Catalog results are cached for 20 minutes, and requests to Apple are spaced out to avoid rate limits. If one catalog is unavailable, Muzer falls back to the other.
 - Album art shown in results is loaded from Apple or Deezer image servers. When you export a song with catalog art applied, Muzer downloads that image and embeds it in the new copy.
@@ -314,13 +315,23 @@ Both versions never write to the original music folders.
 - The Linux executable is tested here, including the embedded SQLite WebAssembly engine, catalog, acoustic recognition and Waveforms flows. The Windows executable and installer were verified under Wine 10 on Linux (portable and installed PowerShell regression, install, shortcuts, registry and uninstall), not on native Windows hardware. Build on Windows with `scripts/windows/build-windows.cmd` and run `scripts/windows/regression-windows.ps1` for native verification. macOS has no prebuilt file (build it with `npm run exe`).
 - On Windows, Node reports symlinks and junctions as links and Muzer refuses those. Other reparse-point flags (such as cloud-placeholder attributes) are not exposed by Node.js, so they are not explicitly rejected; use normal local music folders.
 
+## Help, About and Legal in the app
+
+Muzer has three built-in information sections in the home screen footer and at the bottom of the workspace sidebar:
+
+- **Help** — searchable user guide with quick start steps, folders and saved catalog, song details, duplicates, Tape Studio, Waveforms, Convert and M4P, clean copies and undo, data locations, privacy, updates, uninstall and troubleshooting. It also lists the command line options.
+- **About** — Muzer version, developer (**Chezburber Studios**), support email, release and source links, privacy summary and the main components.
+- **Legal** — plain-language license, privacy and third-party summaries plus the full text of `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`, `PRIVACY.md` and `SECURITY.md` for offline reading. The same documents are served locally at `/legal-files/…`, including `licenses/` (for example `/legal-files/licenses/NPM-DEPENDENCIES.txt`).
+
+These pages open directly at `/help`, `/about` and `/legal`. The official executables include the documents and license inventory inside the single file, so they stay available without an internet connection. The Windows installer shows `LICENSE.txt` on its license page. See [PRIVACY.md](PRIVACY.md) for the privacy policy.
+
 ## License
 
-Muzer-owned code is **source-available proprietary software**, not open-source software. You may download, install, run and back up official Muzer releases free for personal, household, church, school, nonprofit and internal organizational use; you may inspect source and build the app for your own permitted use. Redistribution, resale, rebranding and offering a paid hosted service to unrelated customers require separate permission. See [LICENSE.txt](LICENSE.txt). Third-party components remain under their own licenses: [third-party notices](THIRD-PARTY-NOTICES.txt) and [licenses/](licenses/).
+Muzer-owned code is **source-available proprietary software**, not open-source software. You may download, install, run and back up official Muzer releases free for personal, household, church, school, nonprofit and internal organizational use; you may inspect source and build the app for your own permitted use. Redistribution, resale, rebranding and offering a paid hosted service to unrelated customers require separate permission. See [LICENSE.txt](LICENSE.txt). Third-party components remain under their own licenses: [third-party notices](THIRD-PARTY-NOTICES.txt) and [licenses/](licenses/). See [PRIVACY.md](PRIVACY.md) for the privacy policy.
 
 ## Support and bug reports
 
-Use [GitHub Discussions](https://github.com/MadZombie83/Muzer/discussions) for setup questions and testing feedback, and [Issues](https://github.com/MadZombie83/Muzer/issues/new/choose) for reproducible bugs. Start with [Support](SUPPORT.md). Never post music files, private folder paths, catalog or history files, backups, passwords or keys. Report suspected security problems privately using [Security](SECURITY.md).
+Start with **Help** in the app or [Support](SUPPORT.md), then use [GitHub Discussions](https://github.com/MadZombie83/Muzer/discussions) for setup questions and testing feedback, and [Issues](https://github.com/MadZombie83/Muzer/issues/new/choose) for reproducible bugs. Never post music files, private folder paths, catalog or history files, backups, passwords or keys. Report suspected security problems privately using [Security](SECURITY.md).
 
 Current release: **2.0.0** ([release notes](docs/RELEASE-2.0.0.md)). Older releases are historical testing builds.
 

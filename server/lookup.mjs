@@ -1,4 +1,4 @@
-// Online catalog lookup. Only text (title, artist, album) leaves the computer.
+// Online catalog lookup. Only the search text (typed words, or title and artist) leaves the computer.
 // Apple's iTunes Search API is used first; Deezer is the fallback.
 
 const CACHE_TTL_MS = 20 * 60 * 1000;

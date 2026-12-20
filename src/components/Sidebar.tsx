@@ -1,17 +1,20 @@
 import {
   Activity,
   CassetteTape,
+  CircleHelp,
   FolderOpen,
   History,
+  Info as InfoIcon,
   LayoutDashboard,
   ListMusic,
   Layers3,
   PackageCheck,
   RefreshCw,
+  Scale,
   ShieldCheck,
 } from 'lucide-react';
 import Logo from './Logo';
-import type { ScanResult, ViewName } from '../types';
+import type { InfoPage, ScanResult, ViewName } from '../types';
 import { pluralize } from '../lib/metadata';
 
 interface SidebarProps {
@@ -24,6 +27,7 @@ interface SidebarProps {
   tapeCount: number;
   tapesOpenCount: number;
   onChangeFolder: () => void;
+  onOpenInfo: (page: InfoPage) => void;
 }
 
 const NAV_ITEMS: Array<{ view: ViewName; label: string; icon: typeof LayoutDashboard }> = [
@@ -47,6 +51,7 @@ export default function Sidebar({
   tapeCount,
   tapesOpenCount,
   onChangeFolder,
+  onOpenInfo,
 }: SidebarProps) {
   const items = NAV_ITEMS.filter((item) => item.view !== 'tapes' || tapeCount > 0);
   const roots = scan.roots && scan.roots.length ? scan.roots : [{ path: scan.rootPath, name: scan.rootName }];
@@ -122,6 +127,17 @@ export default function Sidebar({
       </div>
 
       <div className="sidebar__bottom">
+        <nav className="sidebar__utility" aria-label="Help and legal">
+          <button type="button" className="sidebar__utility-button" onClick={() => onOpenInfo('help')}>
+            <CircleHelp size={13} aria-hidden="true" /> Help
+          </button>
+          <button type="button" className="sidebar__utility-button" onClick={() => onOpenInfo('about')}>
+            <InfoIcon size={13} aria-hidden="true" /> About
+          </button>
+          <button type="button" className="sidebar__utility-button" onClick={() => onOpenInfo('legal')}>
+            <Scale size={13} aria-hidden="true" /> Legal
+          </button>
+        </nav>
         <div className="sidebar__note">
           <ShieldCheck size={20} aria-hidden="true" />
           <div>

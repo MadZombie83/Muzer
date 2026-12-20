@@ -250,7 +250,20 @@ try {
   assert.equal(health.data.converter, true);
   assert.equal(health.data.history, true);
   assert.equal(health.data.version, '2.0.0');
-  console.log('ok  server starts in local mode with tape tools');
+  const legalLicense = await fetch(`${base}/legal-files/LICENSE.txt`);
+  assert.equal(legalLicense.status, 200);
+  assert.match(await legalLicense.text(), /Muzer Source-Available Proprietary License/);
+  const legalPrivacy = await fetch(`${base}/legal-files/PRIVACY.md`);
+  assert.equal(legalPrivacy.status, 200);
+  assert.match(await legalPrivacy.text(), /Muzer privacy/);
+  const blockedLegal = await fetch(`${base}/legal-files/package.json`);
+  assert.equal(blockedLegal.status, 404, 'legal file route must only serve listed documents');
+  const missingLicenseFile = await fetch(`${base}/legal-files/licenses/no-such-file.txt`);
+  assert.equal(missingLicenseFile.status, 404, 'missing license files must not fall through to the app shell');
+  const helpShell = await fetch(`${base}/help`);
+  assert.equal(helpShell.status, 200);
+  assert.match(await helpShell.text(), /<div id="root">/);
+  console.log('ok  server starts in local mode with tape tools and serves legal documents');
 
   const missing = await postJson(base, '/api/scan', { path: path.join(musicDir, 'does-not-exist') });
   assert.equal(missing.status, 400);

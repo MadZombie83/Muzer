@@ -39,6 +39,7 @@ import {
   isInside,
 } from './safety.mjs';
 import { configureHistory, defaultStateDir, addRun, getRun, listHistory, logEvent, collectReceipt, undoRun } from './history.mjs';
+import { RELEASE_DOCS } from '../scripts/release-docs.mjs';
 
 let serverDir = process.cwd();
 try {
@@ -48,6 +49,15 @@ try {
 }
 const ROOT = process.env.MUZER_ROOT ? path.resolve(process.env.MUZER_ROOT) : path.resolve(serverDir, '..');
 const DIST_DIR = path.join(ROOT, 'dist');
+function readAppVersion() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version || '2.0.0';
+  } catch {
+    return '2.0.0';
+  }
+}
+const APP_VERSION = readAppVersion();
+const LEGAL_ROOT_FILES = new Set(RELEASE_DOCS);
 const DEMO_LIBRARY_DIR = path.join(ROOT, 'demo-library');
 const DEMO_EXPORTS_DIR = path.join(ROOT, 'demo-exports');
 const DEMO_ONLY = /^(1|true|yes)$/i.test(process.env.MUZER_DEMO_ONLY || process.env.TIDY_DEMO_ONLY || '');
@@ -251,7 +261,7 @@ app.get('/api/health', (req, res) => {
     ok: true,
     demoOnly: DEMO_ONLY,
     platform: process.platform,
-    version: '2.0.0',
+    version: APP_VERSION,
     tapeTools: ffmpeg,
     ffmpegTools: ffmpeg,
     waveforms: true,
@@ -1036,6 +1046,19 @@ app.post('/api/pick-folder', asyncRoute(async (req, res) => {
 
 // Unknown API routes return JSON, not the single-page app.
 app.use('/api', (req, res, next) => next(httpError(404, 'Not found')));
+
+// License and policy files included in official releases (also available offline in the app).
+app.get('/legal-files/:file', (req, res, next) => {
+  const file = req.params.file;
+  if (!LEGAL_ROOT_FILES.has(file)) return next(httpError(404, 'Not found'));
+  fs.readFile(path.join(ROOT, file), (error, data) => {
+    if (error) return next(error.code === 'ENOENT' ? httpError(404, 'Not found') : error);
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('text/plain; charset=utf-8').send(data);
+  });
+});
+app.use('/legal-files/licenses', express.static(path.join(ROOT, 'licenses'), { index: false, maxAge: '1h' }));
+app.use('/legal-files', (req, res, next) => next(httpError(404, 'Not found')));
 
 // Serve the built frontend.
 if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {

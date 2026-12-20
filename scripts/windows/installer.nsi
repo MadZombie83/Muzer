@@ -37,8 +37,9 @@ VIAddVersionKey /LANG=1033 "ProductName" "Muzer"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=1033 "FileDescription" "Muzer installer"
 VIAddVersionKey /LANG=1033 "FileVersion" "${APP_VERSION}"
-VIAddVersionKey /LANG=1033 "CompanyName" "Muzer"
-VIAddVersionKey /LANG=1033 "LegalCopyright" "Muzer"
+VIAddVersionKey /LANG=1033 "CompanyName" "Chezburber Studios"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (c) 2026 Chezburber Studios. All rights reserved."
+VIAddVersionKey /LANG=1033 "Comments" "https://github.com/MadZombie83/Muzer"
 
 !define MUI_ICON "${__FILEDIR__}\muzer.ico"
 !define MUI_UNICON "${__FILEDIR__}\muzer.ico"
@@ -48,6 +49,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Muzer"
 !define MUI_FINISHPAGE_RUN_TEXT "Start Muzer"
 
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "${__FILEDIR__}\..\..\LICENSE.txt"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -75,7 +77,9 @@ Section "Muzer" SEC01
   WriteRegStr HKCU "Software\Muzer" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Muzer" "DisplayName" "Muzer"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Muzer" "DisplayVersion" "${APP_VERSION}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Muzer" "Publisher" "Muzer"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Muzer" "Publisher" "Chezburber Studios"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Muzer" "URLInfoAbout" "https://github.com/MadZombie83/Muzer"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Muzer" "URLUpdateInfo" "https://github.com/MadZombie83/Muzer/releases/latest"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Muzer" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Muzer" "DisplayIcon" "$INSTDIR\Muzer.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Muzer" "UninstallString" '"$INSTDIR\Uninstall.exe"'

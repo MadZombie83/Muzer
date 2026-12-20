@@ -19,16 +19,24 @@ https://github.com/nodejs/node/releases/tag/v26.13.0
 FFmpeg 6.1.1-essentials_build (Windows executable, www.gyan.dev):
 GPL-3.0-or-later. This is the Windows FFmpeg binary selected by
 ffmpeg-static. licenses/FFMPEG-LICENSE.txt applies to FFmpeg source terms.
+Corresponding source: https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz
+Build source and configuration: https://www.gyan.dev/ffmpeg/builds/
 https://github.com/eugeneware/ffmpeg-static
-https://www.gyan.dev/ffmpeg/builds/
 https://ffmpeg.org/download.html
 
 FFmpeg 7.0.2-static (Linux executable, johnvansickle.com):
 GPL-3.0-or-later. This is the Linux FFmpeg binary selected by ffmpeg-static.
 licenses/FFMPEG-LICENSE.txt applies to FFmpeg source terms.
+Corresponding source: https://ffmpeg.org/releases/ffmpeg-7.0.2.tar.xz
+Build source and configuration: https://johnvansickle.com/ffmpeg/
 https://github.com/eugeneware/ffmpeg-static
-https://johnvansickle.com/ffmpeg/
 https://ffmpeg.org/download.html
+
+FFmpeg source availability: the complete corresponding source for each
+shipped FFmpeg version is available from the links above. For a written
+copy of the exact source used for a shipped binary, contact
+chezburbermerch@gmail.com (Chezburber Studios). This offer is valid for
+three years from the release date.
 
 SQLite via sql.js 1.17.0: MIT (sql.js) and public domain (SQLite).
 The sql-wasm.wasm engine is included in the executable.

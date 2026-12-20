@@ -9,6 +9,7 @@ import type {
   ExportProgress,
   FolderGroup,
   Health,
+  InfoPage as InfoPageName,
   LookupCandidate,
   SavedChoices,
   ScanProgress,
@@ -42,13 +43,23 @@ import HistoryView from './components/HistoryView';
 import TapeStudio from './components/TapeStudio';
 import TrackDrawer from './components/TrackDrawer';
 import LookupModal from './components/LookupModal';
+import InfoPage from './components/InfoPage';
 import Toasts from './components/Toasts';
 
 type Screen = 'home' | 'scanning' | 'workspace';
 
+function infoPageFromPath(pathname: string): InfoPageName | null {
+  const clean = pathname.replace(/\/+$/, '');
+  if (clean === '/help') return 'help';
+  if (clean === '/about') return 'about';
+  if (clean === '/legal') return 'legal';
+  return null;
+}
+
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [screen, setScreen] = useState<Screen>('home');
+  const [infoPage, setInfoPage] = useState<InfoPageName | null>(() => infoPageFromPath(window.location.pathname));
   const [homeError, setHomeError] = useState('');
   const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null);
   const [scanningLabel, setScanningLabel] = useState('');
@@ -86,6 +97,23 @@ export default function App() {
     api.health()
       .then((value) => setHealth(value))
       .catch(() => setHealth({ ok: false, demoOnly: false, platform: 'unknown', version: '2.0.0', tapeTools: true, ffmpegTools: true, waveforms: true, converter: true, history: true }));
+  }, []);
+
+  const openInfoPage = useCallback((page: InfoPageName) => {
+    if (infoPage) window.history.replaceState({}, '', `/${page}`);
+    else if (window.location.pathname !== `/${page}`) window.history.pushState({}, '', `/${page}`);
+    setInfoPage(page);
+  }, [infoPage]);
+
+  const closeInfoPage = useCallback(() => {
+    setInfoPage(null);
+    if (infoPageFromPath(window.location.pathname)) window.history.replaceState({}, '', '/');
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setInfoPage(infoPageFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const notify = useCallback((message: string, tone: ToastTone = 'success') => {
@@ -779,26 +807,46 @@ export default function App() {
   const activeState = activeTrackId ? stateById[activeTrackId] : undefined;
   const hasNextAttention = needsAttentionTracks.some((track) => track.id !== activeTrackId);
 
+  const infoOverlay = infoPage ? (
+    <InfoPage
+      page={infoPage}
+      version={health?.version || '2.0.0'}
+      onNavigate={openInfoPage}
+      onClose={closeInfoPage}
+    />
+  ) : null;
+
   if (screen === 'home') {
     return (
-      <HomeScreen
-        health={health}
-        error={homeError}
-        onScan={(paths) => beginScan({ paths })}
-        onDemo={() => beginScan({ demo: true })}
-        onOpenCatalog={openSavedCatalog}
-      />
+      <>
+        <div className="app-shell" inert={infoPage ? true : undefined} aria-hidden={infoPage ? true : undefined}>
+          <HomeScreen
+            health={health}
+            error={homeError}
+            onScan={(paths) => beginScan({ paths })}
+            onDemo={() => beginScan({ demo: true })}
+            onOpenCatalog={openSavedCatalog}
+            onOpenInfo={openInfoPage}
+          />
+        </div>
+        {infoOverlay}
+      </>
     );
   }
 
   if (screen === 'scanning') {
     return (
-      <ScanningScreen
-        rootLabel={scanningLabel}
-        demo={scanningDemo}
-        progress={scanProgress}
-        onCancel={cancelScan}
-      />
+      <>
+        <div className="app-shell" inert={infoPage ? true : undefined} aria-hidden={infoPage ? true : undefined}>
+          <ScanningScreen
+            rootLabel={scanningLabel}
+            demo={scanningDemo}
+            progress={scanProgress}
+            onCancel={cancelScan}
+          />
+        </div>
+        {infoOverlay}
+      </>
     );
   }
 
@@ -806,6 +854,7 @@ export default function App() {
 
   return (
     <>
+      <div className="app-shell" inert={infoPage ? true : undefined} aria-hidden={infoPage ? true : undefined}>
       <div className="workspace">
         <Sidebar
           scan={scan}
@@ -817,6 +866,7 @@ export default function App() {
           tapeCount={tapeTracks.length}
           tapesOpenCount={tapesOpenCount}
           onChangeFolder={changeFolder}
+          onOpenInfo={openInfoPage}
         />
         <main className="main">
           <div className="main__inner">
@@ -964,6 +1014,8 @@ export default function App() {
       )}
 
       <Toasts toasts={toasts} onDismiss={dismissToast} />
+      </div>
+      {infoOverlay}
     </>
   );
 }

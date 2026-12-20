@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import Logo from './Logo';
 import { api } from '../api';
-import type { CatalogResponse, Health } from '../types';
+import type { CatalogResponse, Health, InfoPage } from '../types';
 
 interface HomeScreenProps {
   health: Health | null;
@@ -24,6 +24,7 @@ interface HomeScreenProps {
   onScan: (paths: string[]) => void;
   onDemo: () => void;
   onOpenCatalog: () => Promise<void>;
+  onOpenInfo: (page: InfoPage) => void;
 }
 
 const STEPS = [
@@ -56,7 +57,7 @@ const HELPS = [
   'Missing cover art',
 ];
 
-export default function HomeScreen({ health, error, onScan, onDemo, onOpenCatalog }: HomeScreenProps) {
+export default function HomeScreen({ health, error, onScan, onDemo, onOpenCatalog, onOpenInfo }: HomeScreenProps) {
   const demoOnly = health?.demoOnly === true;
   const [paths, setPaths] = useState<string[]>(() => {
     try {
@@ -337,8 +338,12 @@ export default function HomeScreen({ health, error, onScan, onDemo, onOpenCatalo
       </main>
 
       <footer className="home__footer">
-        <span>Muzer works with MP3, FLAC, M4A, OGG, WAV, tape captures and more.</span>
-        <span>No account. No uploads. Just a tidier collection.</span>
+        <span>Muzer works with MP3, FLAC, M4A, OGG, WAV, tape captures and more. No account. No uploads. Just a tidier collection.</span>
+        <nav className="footer-links" aria-label="Help and legal">
+          <button type="button" onClick={() => onOpenInfo('help')}>Help</button>
+          <button type="button" onClick={() => onOpenInfo('about')}>About</button>
+          <button type="button" onClick={() => onOpenInfo('legal')}>Legal</button>
+        </nav>
       </footer>
     </div>
   );

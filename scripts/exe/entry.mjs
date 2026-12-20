@@ -10,6 +10,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import sea from 'node:sea';
 
+const VERSION = typeof __MUZER_VERSION__ !== 'undefined' ? __MUZER_VERSION__ : '2.0.0';
 const args = process.argv.slice(2);
 const hasFlag = (...names) => names.some((name) => args.includes(name));
 const valueOf = (flag) => {
@@ -18,15 +19,23 @@ const valueOf = (flag) => {
 };
 
 function showHelp() {
-  console.log(`Muzer — tidy music folders and turn old tape captures into songs.
+  console.log(`Muzer ${VERSION} — tidy music folders and turn old tape captures into songs.
 
   Muzer                 Start on a free local port and open your browser
   Muzer --demo          Only allow the bundled demo library
   Muzer --port 3000     Use a specific port (default: first free port from 3000)
   Muzer --no-open       Do not open the browser
+  Muzer --version       Show the Muzer version
   Muzer --help          Show this help
 
+Help, About and Legal are built into the app. Support: chezburbermerch@gmail.com
+Project and releases: https://github.com/MadZombie83/Muzer
+
 Everything runs on this computer. Your music is never uploaded or changed.`);
+}
+
+function showVersion() {
+  console.log(`Muzer ${VERSION}`);
 }
 
 function cacheBase() {
@@ -104,6 +113,10 @@ function openBrowser(url) {
 async function main() {
   if (hasFlag('--help', '-h')) {
     showHelp();
+    return;
+  }
+  if (hasFlag('--version', '-v')) {
+    showVersion();
     return;
   }
   const demoOnly = hasFlag('--demo');

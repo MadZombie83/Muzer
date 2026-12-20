@@ -4,6 +4,16 @@
   "private": true,
   "type": "module",
   "description": "Muzer: a calm, local music library cleaner. Complete tags, find duplicate folders, split old tape captures into songs, and export a tidy copy.",
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "author": "Chezburber Studios <chezburbermerch@gmail.com>",
+  "homepage": "https://github.com/MadZombie83/Muzer#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MadZombie83/Muzer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/MadZombie83/Muzer/issues"
+  },
   "engines": {
     "node": ">=20"
   },

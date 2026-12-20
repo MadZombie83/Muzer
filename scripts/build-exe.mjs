@@ -6,6 +6,7 @@
 // host Node for the SEA blob, and FFmpeg):
 //   node scripts/build-exe.mjs --target win-x64 --node .tmp/exe-win/node.exe --node-version v24.22.1 --node-builder .tmp/node24-linux/bin/node --ffmpeg .tmp/exe-win/ffmpeg.exe
 
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, stop as stopEsbuild } from 'esbuild';
 import { nodeVersion, verifySeaNodeVersions } from './exe/sea-version.mjs';
+import { RELEASE_DOCS } from './release-docs.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,6 +115,18 @@ if (fs.existsSync(demoDir)) {
 const ffmpegName = platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
 addFile(ffmpeg, 'ffmpeg', `bin/${ffmpegName}`, true);
 
+// Release metadata and legal documents travel inside the executable so Help, About and
+// Legal stay available offline and license files accompany the distributed binary.
+addFile(path.join(ROOT, 'package.json'), 'package.json', 'package.json');
+for (const doc of RELEASE_DOCS) {
+  const full = path.join(ROOT, doc);
+  if (!fs.existsSync(full)) throw new Error(`Required distribution document is missing: ${doc}`);
+  addFile(full, doc, doc);
+}
+const licensesDir = path.join(ROOT, 'licenses');
+if (!fs.existsSync(licensesDir)) throw new Error('The licenses folder is missing. Run "npm run licenses:build" first.');
+walk(licensesDir, (full, rel) => addFile(full, `licenses/${rel}`, `licenses/${rel}`));
+
 // sql.js loads its WebAssembly SQLite engine at runtime. Keep it beside FFmpeg inside the app.
 const sqlWasm = path.join(ROOT, 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm');
 if (!fs.existsSync(sqlWasm)) {
@@ -137,6 +151,7 @@ await build({
   define: {
     __MUZER_ASSETS__: JSON.stringify(manifest),
     __MUZER_BUILD_ID__: JSON.stringify(buildId),
+    __MUZER_VERSION__: JSON.stringify(pkg.version),
   },
   external: ['ffmpeg-static'],
   legalComments: 'none',
