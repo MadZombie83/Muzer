@@ -10,3 +10,4 @@ npm-debug.log*
 .env
 release/
 Muzer-source.zip
+desktop/service.cjs

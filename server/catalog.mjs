@@ -1,3 +1,4 @@
+import { openNative } from './native-catalog.mjs';
 // Persistent SQLite catalog, modelled on the Waveforms edition catalog.
 // It keeps source folders, file stamps and hashes for incremental scans, cover art,
 // decoded-audio and acoustic-fingerprint caches, user choices, problems and events.
@@ -132,6 +133,7 @@ CREATE TABLE IF NOT EXISTS events (
 
 function query(sql, params = []) {
   if (!db) throw new Error('The catalog is not open.');
+  if (db.native) return db.all(sql, params);
   const stmt = db.prepare(sql);
   try {
     if (params.length) stmt.bind(params);
@@ -160,7 +162,7 @@ function transaction(fn) {
 }
 
 function persistNow() {
-  if (!db || !DB_PATH) return;
+  if (!db || !DB_PATH || db.native) return;
   const bytes = Buffer.from(db.export());
   const tmp = `${DB_PATH}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   try {
@@ -194,26 +196,30 @@ export async function configureCatalog({ stateDir }) {
   DB_DIR = resolved;
   DB_PATH = path.join(resolved, 'catalog.sqlite3');
   await fsp.mkdir(resolved, { recursive: true });
-  const sql = await loadSql();
-  let bytes = null;
-  try {
-    bytes = await fsp.readFile(DB_PATH);
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-  if (bytes && bytes.length) {
+  if (process.env.MUZER_NATIVE_DB === '1') {
+    db = openNative(DB_PATH);
+  } else {
+    const sql = await loadSql();
+    let bytes = null;
     try {
-      db = new sql.Database(new Uint8Array(bytes));
-      // Verify it is a readable SQLite catalog, not a truncated or unrelated file.
-      db.exec('SELECT count(*) FROM sqlite_master');
+      bytes = await fsp.readFile(DB_PATH);
     } catch (error) {
-      try { db?.close(); } catch { /* ignore */ }
-      db = null;
-      const aside = `${DB_PATH}.corrupt-${Date.now()}`;
-      try { await fsp.rename(DB_PATH, aside); } catch { /* ignore */ }
+      if (error.code !== 'ENOENT') throw error;
     }
+    if (bytes && bytes.length) {
+      try {
+        db = new sql.Database(new Uint8Array(bytes));
+        // Verify it is a readable SQLite catalog, not a truncated or unrelated file.
+        db.exec('SELECT count(*) FROM sqlite_master');
+      } catch (error) {
+        try { db?.close(); } catch { /* ignore */ }
+        db = null;
+        const aside = `${DB_PATH}.corrupt-${Date.now()}`;
+        try { await fsp.rename(DB_PATH, aside); } catch { /* ignore */ }
+      }
+    }
+    if (!db) db = new sql.Database();
   }
-  if (!db) db = new sql.Database();
   db.run('PRAGMA foreign_keys = ON');
   db.exec(SCHEMA);
   run("INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '1')");

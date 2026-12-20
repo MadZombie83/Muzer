@@ -149,6 +149,7 @@ export const api = {
     });
   },
   pickFolder(purpose: 'music' | 'output' | 'recovery' = 'music'): Promise<{ cancelled: boolean; path: string }> {
+    if (window.muzerDesktop) return window.muzerDesktop.pickFolder(purpose);
     return request<{ cancelled: boolean; path: string }>('/api/pick-folder', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

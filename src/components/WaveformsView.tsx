@@ -1,3 +1,4 @@
+import { usePage } from './usePage';
 import { useMemo, useState } from 'react';
 import {
   Activity,
@@ -144,6 +145,9 @@ export default function WaveformsView({
   const byTrack = audioState?.byTrack ?? {};
   const groups = audioState?.groups ?? [];
   const acousticGroups = audioState?.acousticGroups ?? [];
+  const tracksView = usePage(tracks, 'tracks', 100);
+  const groupsView = usePage(groups, 'exact matches', 20);
+  const acousticGroupsView = usePage(acousticGroups, 'possible matches', 20);
   const failureByTrack = useMemo(() => new Map(audioFailures.map((item) => [item.trackId, item.message])), [audioFailures]);
   const analyzedCount = Object.keys(byTrack).length;
   const fingerprintedCount = audioState?.fingerprintedCount ?? analyzedCount;
@@ -423,7 +427,9 @@ export default function WaveformsView({
 
           {groups.length > 0 && (
             <div className="waves-matches">
-              {groups.map((group, index) => {
+              {groupsView.nav}
+              {groupsView.page.map((group, localIndex) => {
+                  const index = localIndex + groupsView.offset;
                 const members = group.trackIds
                   .map((id) => trackById.get(id))
                   .filter((track): track is Track => Boolean(track));
@@ -532,7 +538,9 @@ export default function WaveformsView({
               </div>
 
               <div className="waves-matches">
-                {acousticGroups.map((group, index) => {
+                {acousticGroupsView.nav}
+                {acousticGroupsView.page.map((group, localIndex) => {
+                  const index = localIndex + acousticGroupsView.offset;
                   const members = group.trackIds
                     .map((id) => trackById.get(id))
                     .filter((track): track is Track => Boolean(track));
@@ -671,8 +679,9 @@ export default function WaveformsView({
           </div>
         </div>
 
+        {tracksView.nav}
         <div className="waves-tracklist" role="group" aria-label="Songs to compare">
-          {tracks.map((track) => {
+          {tracksView.page.map((track) => {
             const state = stateById[track.id];
             const title = displayTitle(track, state.fields);
             const data = byTrack[track.id];

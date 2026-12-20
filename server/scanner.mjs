@@ -37,7 +37,8 @@ import {
   hasCover,
 } from './catalog.mjs';
 
-const MAX_FILES = 4000;
+const MAX_FILES = process.env.MUZER_NATIVE_DB === '1' ? Infinity : 4000;
+const comparePath = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 const SKIP_DIRS = new Set(['node_modules', '$RECYCLE.BIN', 'System Volume Information', '@eaDir', '__MACOSX', 'demo-exports', '.tmp']);
 const SIMILAR_DURATION_TOLERANCE = 2.5;
 const TAPE_NAME_RE = /(?:^|[^A-Za-z0-9])(tape|cassette|reel|cassette rip|tape rip|side\s*[ab]|side[ab]|[ab][\s._-]?side|answering machine)(?=$|[^A-Za-z])/i;
@@ -450,17 +451,22 @@ function analyzeDuplicateFolders(tracks, rootName) {
     if (ra !== rb) parent[rb] = ra;
   };
 
+  // A pair with no common hash cannot meet the overlap threshold.
+  // Keep counts for only the current folder and index earlier folders by hash.
+  const previous = new Map();
   for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const a = folders[i];
-      const b = folders[j];
-      const smaller = Math.min(a.hashes.size, b.hashes.size);
-      if (smaller === 0) continue;
-      let shared = 0;
-      const [iter, other] = a.hashes.size <= b.hashes.size ? [a.hashes, b.hashes] : [b.hashes, a.hashes];
-      for (const hash of iter) if (other.has(hash)) shared++;
-      const qualifies = (shared >= 2 && shared / smaller >= 0.6) || (shared >= 1 && smaller === 1 && shared / smaller === 1);
-      if (qualifies) union(i, j);
+    const counts = new Map();
+    for (const hash of folders[i].hashes) {
+      const matches = previous.get(hash) ?? [];
+      for (const j of matches) {
+        if (find(i) !== find(j)) counts.set(j, (counts.get(j) || 0) + 1);
+      }
+      matches.push(i);
+      previous.set(hash, matches);
+    }
+    for (const [j, shared] of counts) {
+      const smaller = Math.min(folders[i].hashes.size, folders[j].hashes.size);
+      if (smaller === 1 || (shared >= 2 && shared / smaller >= 0.6)) union(j, i);
     }
   }
 
@@ -722,7 +728,7 @@ export async function scanLibrary({ roots = null, rootDir = '', rootName = '', d
       });
     }
   }
-  found.sort((a, b) => a.rootIndex - b.rootIndex || a.localRel.localeCompare(b.localRel, undefined, { numeric: true, sensitivity: 'base' }));
+  found.sort((a, b) => a.rootIndex - b.rootIndex || comparePath(a.localRel, b.localRel));
   if (skippedLinks > 0) warnings.push(`Skipped ${skippedLinks} linked item${skippedLinks === 1 ? '' : 's'} inside the music folders.`);
   const truncated = found.length > MAX_FILES;
   const files = truncated ? found.slice(0, MAX_FILES) : found;
@@ -732,6 +738,7 @@ export async function scanLibrary({ roots = null, rootDir = '', rootName = '', d
   if (persist) clearProblemsForRoots(rootPaths, { save: false });
 
   const built = new Array(total);
+  const lazy = persist && process.env.MUZER_NATIVE_DB === "1";
   const coverMap = new Map();
   let processed = 0;
   let nextIndex = 0;
@@ -811,7 +818,7 @@ export async function scanLibrary({ roots = null, rootDir = '', rootName = '', d
       if (inspection.retried) retriedFiles++;
       scannedFiles++;
       if (inspection.cover) {
-        coverMap.set(inspection.cover.key, { format: inspection.cover.format, data: inspection.cover.data });
+        if (!lazy) coverMap.set(inspection.cover.key, { format: inspection.cover.format, data: inspection.cover.data });
         if (persist) saveCover(inspection.cover.key, inspection.cover.format, inspection.cover.data, { save: false });
       }
       const data = dataFromInspection(inspection, file, guessed);
@@ -854,7 +861,7 @@ export async function scanLibrary({ roots = null, rootDir = '', rootName = '', d
   }
 
   // Reused files need their stored cover art loaded back for the API.
-  for (const item of built) {
+  if (!lazy) for (const item of built) {
     if (!item || !item.coverKey || coverMap.has(item.coverKey)) continue;
     const cover = getCover(item.coverKey);
     if (cover) coverMap.set(item.coverKey, cover);
@@ -908,7 +915,7 @@ export async function scanLibrary({ roots = null, rootDir = '', rootName = '', d
     saveCatalog();
   }
   onProgress({ phase: 'Done', processed: total, total, current: '' });
-  return { result, covers: coverMap };
+  return { result, covers: lazy ? { get: getCover } : coverMap };
 }
 
 /** Rebuild a scan result from the SQLite catalog without reading the audio files again. */
@@ -920,7 +927,7 @@ export function restoreScanFromCatalog(meta) {
   const multiRoot = roots.length > 1;
   const rootByPath = new Map(roots.map((root) => [root.path, root]));
   const rows = getFilesForRoots(roots.map((root) => root.path)).sort((a, b) => (
-    a.rootOrder - b.rootOrder || a.localRel.localeCompare(b.localRel, undefined, { numeric: true, sensitivity: 'base' })
+    a.rootOrder - b.rootOrder || comparePath(a.localRel, b.localRel)
   ));
   const tracks = [];
   for (const row of rows) {
@@ -968,6 +975,7 @@ export function restoreScanFromCatalog(meta) {
     stats,
     warnings: Array.isArray(meta.warnings) ? meta.warnings : [],
   };
+  if (process.env.MUZER_NATIVE_DB === "1") return { result, covers: { get: getCover } };
   const covers = getCovers(tracks.map((track) => track.coverKey));
   const storedCovers = new Map();
   for (const [key, value] of covers) storedCovers.set(key, { format: value.format, data: Buffer.from(value.data) });

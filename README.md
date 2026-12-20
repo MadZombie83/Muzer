@@ -2,7 +2,7 @@
 
 Developed by **Chezburber Studios**. Support: **chezburbermerch@gmail.com**.
 
-[Downloads](https://github.com/MadZombie83/Muzer/releases/latest) · [Release notes](docs/RELEASE-2.0.0.md) · [Support](SUPPORT.md) · [Privacy](PRIVACY.md) · [License](#license)
+[Downloads](https://github.com/MadZombie83/Muzer/releases/latest) · [Release notes](docs/RELEASE-2.0.0.md) · [Desktop app](DESKTOP.md) · [Support](SUPPORT.md) · [Privacy](PRIVACY.md) · [License](#license)
 
 **Give every song its name back.** Muzer is a calm, private music library cleaner. It keeps a **persistent SQLite catalog** of your music, scans **one or more source folders** incrementally, finds duplicate files, copies and folders, **checks decoded audio and recognises the same recording across bitrates and remasters**, fills in missing or unclear tags, **turns old tape, CD and vinyl or record captures into separate, named songs**, **converts formats — including DRM-free M4P files** — and saves a verified clean copy. Every finished clean copy and conversion gets a receipt with checksums, so you can safely undo a run by moving it into a recovery folder. Strong file protection checks every source before use, writes to temporary files, publishes without overwriting and verifies the result. Your original music is never changed or deleted.
 
@@ -32,25 +32,35 @@ The interface keeps the palette from the supplied Python “Muzer — Waveforms 
 
 ## Ready-to-run executables
 
-One self-contained file holds the server, the web app, the demo library, FFmpeg and the SQLite WebAssembly engine. No Node.js, Python, SQLite or FFmpeg install is needed.
+The browser-interface builds put the server, web app, demo library, FFmpeg and the SQLite WebAssembly engine into one self-contained file. No Node.js, Python, SQLite or FFmpeg install is needed. **Muzer Desktop** runs the same interface in an Electron window with a native SQLite catalog; see [DESKTOP.md](DESKTOP.md).
 
 Download the current release from [GitHub Releases](https://github.com/MadZombie83/Muzer/releases/latest):
 
-- `Muzer-Linux-x64` (235.4 MB) — rebuilt and tested with the SQLite catalog, acoustic recognition, file protection, Tapes plus CD and Vinyl / Records studios, wrapping navigation, built-in Help/About/Legal and bundled legal documents.
-- `Muzer-Linux-x64.AppImage` (80.0 MB) — single-file Linux AppImage built from the same executable, with a desktop entry and icon. Tested with a direct FUSE run, `--version`, `--demo`, the local Help and license routes and the 27-file demo scan.
-- `Muzer-Windows-x64.exe` (184.2 MB) — built from the official Node.js 24.22.1 Windows binary and the Windows FFmpeg from `ffmpeg-static`, with the same catalog, acoustic, safety, Tapes, CD and Vinyl / Records studios, Help/About/Legal and bundled legal documents. Native Windows hardware was not available; this rebuild was verified under Wine 10 (portable `--version`, `--help`, embedded docs, Help route, license route and 27-file demo scan, plus silent installer install/uninstall, shortcuts, registry entries and installed `--version`). `Muzer-Setup-Windows-x64.exe` (74.3 MB) — per-user installer built with NSIS from that executable, with the Muzer license page and publisher/URL metadata.
-- `SHA256SUMS.txt` — checksums for the release files.
+- `Muzer-Linux-x64` (235.4 MB) — self-contained Linux x64 browser-interface executable, rebuilt from the current source. Includes the SQLite catalog, acoustic recognition, file protection, Tapes, CD and Vinyl / Records studios, wrapping navigation, built-in Help/About/Legal and bundled legal documents.
+- `Muzer-Linux-x64.AppImage` (80.0 MB) — single-file Linux AppImage built from the same executable, with a desktop entry and icon. Tested with a direct FUSE run: `--version`, `--demo`, Help and license routes, and the 27-file demo scan.
+- `Muzer-Desktop-Linux-x64.tar.gz` (158.3 MB) — Muzer Desktop for Linux x64 with an Electron window, native SQLite catalog, paging for large libraries and a native folder picker. Extract it and run `./Muzer-Desktop-Linux-x64/muzer` (or add `--demo`). Tested under a virtual display: session-token protection, a 27-track scan and the saved native catalog.
+- `Muzer-Windows-x64.exe` (184.2 MB) — self-contained Windows x64 browser-interface executable, rebuilt from official Node.js 24.22.1 and Windows FFmpeg from `ffmpeg-static`. Includes the same catalog, acoustic, safety, studio, Help/About/Legal and legal document features. Native Windows hardware was not available; this build was verified under Wine 10.
+- `Muzer-Setup-Windows-x64.exe` (74.3 MB) — per-user installer for `Muzer-Windows-x64.exe`, built with NSIS, with the Muzer license page, Start Menu shortcuts, registry entries and an uninstaller. Silent install and uninstall were verified under Wine 10.
+- `Muzer-Desktop-Setup-x64.exe` (189.4 MB) — per-user Windows x64 installer for Muzer Desktop (Electron), with **Muzer Desktop** and **Muzer Desktop Demo** Start Menu shortcuts. It installs to `%LOCALAPPDATA%\Programs\Muzer-Desktop-2` and removes with `Uninstall.exe` there; user data stays. It is unsigned. Silent install and uninstall were verified under Wine 10; native Windows hardware was not available.
+- `SHA256SUMS.txt` — SHA-256 checksums for the six release files above.
 
 ```bash
-./Muzer-Linux-x64                    # scan your own music folders
-./Muzer-Linux-x64 --demo             # only the bundled demo library
-./Muzer-Linux-x64.AppImage           # the same app in a single-file AppImage
-./Muzer-Linux-x64.AppImage --demo    # AppImage demo mode
-./Muzer-Linux-x64 --help             # all options
-./Muzer-Linux-x64 --version          # print the version
+./Muzer-Linux-x64                        # scan your own music folders
+./Muzer-Linux-x64 --demo                 # only the bundled demo library
+./Muzer-Linux-x64.AppImage               # the same app in a single-file AppImage
+./Muzer-Linux-x64.AppImage --demo        # AppImage demo mode
+tar -xzf Muzer-Desktop-Linux-x64.tar.gz
+./Muzer-Desktop-Linux-x64/muzer          # Muzer Desktop window
+./Muzer-Desktop-Linux-x64/muzer --demo   # Muzer Desktop demo mode
+./Muzer-Linux-x64 --help                 # all options
+./Muzer-Linux-x64 --version              # print the version
 ```
 
 Muzer starts a local server on the first free port from 3000, opens your browser and prints the address. If FUSE is not available, run `./Muzer-Linux-x64.AppImage --appimage-extract-and-run`. Keep the window open while you use it. On first start it unpacks its files to a local cache folder (`~/.cache/muzer` on Linux, `%LOCALAPPDATA%\Muzer` on Windows, `~/Library/Caches/Muzer` on macOS). You can change that folder with `MUZER_CACHE_DIR`. The SQLite catalog is saved at `<cache folder>/state/catalog.sqlite3`, beside `history.json`. Add `--no-open` to skip opening the browser and `--port 3000` to pick a port.
+
+### Muzer Desktop
+
+`Muzer-Desktop-Setup-x64.exe` installs the Electron desktop app for Windows x64. `Muzer-Desktop-Linux-x64.tar.gz` is the desktop app for Linux x64. The window uses a sandboxed renderer, a local service with a native SQLite catalog and a native folder picker. Desktop mode removes the browser scan, export and conversion limits and shows tables one page at a time. It keeps a fresh catalog in the Electron user data folder; the Windows Start Menu also has **Muzer Desktop Demo** with separate state. See [DESKTOP.md](DESKTOP.md) for data locations, removal, development, cross-building and the 50,000-file Linux benchmark.
 
 ### Windows installation
 
@@ -232,6 +242,9 @@ npm test             # smoke + regression
 npm run test:browser # build, then run the Playwright browser tests
 npm run exe          # build one self-contained executable for this system
 npm run appimage     # package the Linux executable as release/Muzer-Linux-x64.AppImage
+npm run desktop:build # build web app and desktop service bundle
+npm run desktop      # run Electron desktop app for development
+npm run desktop:pack # assemble release/desktop-linux or desktop-win32 (see DESKTOP.md)
 npm run windows:icon # rebuild scripts/windows/muzer.ico from public/muzer-icon.png
 npm run windows:installer # compile the NSIS installer (needs makensis + Windows exe)
 npm run demo         # rebuild the demo library (uses FFmpeg)
@@ -311,10 +324,10 @@ The supplied ZIP is a Python/PySide6 desktop app for Windows, built around a per
 | Tag editing and lookup | Reads tags; metadata edit is not in this ZIP | Manual editor, cover changes, name clues, iTunes/Deezer lookup |
 | Export | Verified copy, manifests, folder preview, undo for completed runs | Clean-copy folder with Artist/Album or original names, ID3v2.3 tags, SHA-256 verification, `_Muzer-report.csv` + `_Muzer-manifest.json`, history receipts and safe Undo to recovery (no folder preview) |
 | Format converter | Unprotected M4P/M4A conversions | **Convert** view: DRM-free M4P and other supported songs to MP3 320, FLAC, WAV 24-bit, M4A AAC 256; MP4 DRM check with a clear refusal; re-decode, length and hash verification; CSV + JSON reports |
-| Catalog storage | SQLite in per-user app data | Persistent SQLite catalog (`catalog.sqlite3` via sql.js) with roots, incremental file records, covers, audio/fingerprint caches, choices, problems, scan headers and events; history, receipts and journal stay in JSON beside it |
+| Catalog storage | SQLite in per-user app data | Persistent SQLite catalog (`catalog.sqlite3` via sql.js, or native `node:sqlite` in Muzer Desktop) with roots, incremental file records, covers, audio/fingerprint caches, choices, problems, scan headers and events; history, receipts and journal stay in JSON beside it |
 | File protection | Canonical folders, link refusal, source checks, verified copies | Canonical multi-root checks, link skipping/refusal at every step, source hash/size/mtime checks before use, disk-space check, temporary files, no-overwrite publish and verification, strict recovery checks |
 | Multiple source folders | Several input roots with nested-folder folding | Home screen **Add another folder**, root-prefixed display paths, per-track root/local path resolution for streaming, audio, tapes, export and convert |
-| Packaging | PyInstaller folder + NSIS scripts (Windows; not built here) | Node SEA exe with FFmpeg + `sql-wasm.wasm`; NSIS per-user installer (`scripts/windows/installer.nsi`, `build-windows.cmd`, icon, PowerShell regression script); single-file Linux AppImage |
+| Packaging | PyInstaller folder + NSIS scripts (Windows; not built here) | Node SEA exe with FFmpeg + `sql-wasm.wasm`; NSIS per-user installer (`scripts/windows/installer.nsi`, `build-windows.cmd`, icon, PowerShell regression script); single-file Linux AppImage; Electron desktop packages for Windows and Linux (`desktop/`) |
 
 Both versions never write to the original music folders.
 
@@ -326,7 +339,7 @@ Both versions never write to the original music folders.
 - Tape detection and gap detection are heuristics, not magic. A long live recording may look like one song; a tape with long silent intros may get extra pieces. Listen and adjust before exporting.
 - Tape cuts are re-encoded. MP3 is lossy; cutting a lossy tape adds a little generation loss. FLAC sources stay lossless. The hiss filter is gentle and optional.
 - Online catalogs are best at well-known recordings. Compilations, classical works, live versions and obscure tracks may return a different artist or album; check the match before applying it.
-- The SQLite catalog, history, receipts and journal persist across restarts; the last scan can be reopened. Saved tape plans, metadata edits, lookup results, Duplicates folder/version picks and manual include toggles are not saved in the catalog and last for the current workspace. One export is capped at 5,000 songs and one conversion at 500 songs; one scan reads at most 4,000 audio files.
+- The SQLite catalog, history, receipts and journal persist across restarts; the last scan can be reopened. Saved tape plans, metadata edits, lookup results, Duplicates folder/version picks and manual include toggles are not saved in the catalog and last for the current workspace. In the browser-interface builds, one export is capped at 5,000 songs, one conversion at 500 songs, and one scan reads at most 4,000 audio files. Muzer Desktop removes these limits and pages large tables; see [DESKTOP.md](DESKTOP.md).
 - Undo only works while the output folder still matches its receipt exactly. It moves the folder whole into a recovery folder on the same drive; you clean up the recovery folder yourself later. It cannot merge or undo a folder after you add, remove or edit files inside it, and a run can only be undone once.
 - The Linux executable is tested here, including the embedded SQLite WebAssembly engine, catalog, acoustic recognition and Waveforms flows. The Windows executable and installer were verified under Wine 10 on Linux (portable and installed PowerShell regression, install, shortcuts, registry and uninstall), not on native Windows hardware. Build on Windows with `scripts/windows/build-windows.cmd` and run `scripts/windows/regression-windows.ps1` for native verification. macOS has no prebuilt file (build it with `npm run exe`).
 - On Windows, Node reports symlinks and junctions as links and Muzer refuses those. Other reparse-point flags (such as cloud-placeholder attributes) are not exposed by Node.js, so they are not explicitly rejected; use normal local music folders.

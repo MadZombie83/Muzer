@@ -59,7 +59,7 @@ function readAppVersion() {
 const APP_VERSION = readAppVersion();
 const LEGAL_ROOT_FILES = new Set(RELEASE_DOCS);
 const DEMO_LIBRARY_DIR = path.join(ROOT, 'demo-library');
-const DEMO_EXPORTS_DIR = path.join(ROOT, 'demo-exports');
+const DEMO_EXPORTS_DIR = process.env.MUZER_DEMO_OUTPUT || path.join(ROOT, 'demo-exports');
 const DEMO_ONLY = /^(1|true|yes)$/i.test(process.env.MUZER_DEMO_ONLY || process.env.TIDY_DEMO_ONLY || '');
 const STATE_DIR = process.env.MUZER_STATE_DIR
   ? path.resolve(process.env.MUZER_STATE_DIR)
@@ -69,14 +69,23 @@ const STATE_DIR = process.env.MUZER_STATE_DIR
 configureHistory({ stateDir: STATE_DIR });
 const catalogReady = configureCatalog({ stateDir: STATE_DIR });
 let catalogOpen = false;
-const PORT = Number(process.env.PORT) || 3000;
+const desktopToken = process.env.MUZER_DESKTOP_TOKEN;
+const PORT = desktopToken ? 0 : Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || (DEMO_ONLY ? '0.0.0.0' : '127.0.0.1');
-const MAX_SCANS = 4;
+const MAX_SCANS = desktopToken ? 2 : 4;
 const MAX_JOBS = 20;
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '12mb' }));
+if (desktopToken) {
+  delete process.env.MUZER_DESKTOP_TOKEN;
+  app.use((req, res, next) => {
+    if (req.headers['x-muzer-session'] !== desktopToken) return res.sendStatus(403);
+    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    next();
+  });
+}
+app.use(express.json({ limit: desktopToken ? '128mb' : '12mb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -651,7 +660,7 @@ app.post('/api/scans/:id/export', asyncRoute(async (req, res) => {
   const body = req.body || {};
   const entries = Array.isArray(body.entries) ? body.entries : [];
   if (entries.length === 0) throw httpError(400, 'There are no songs selected for export.');
-  if (entries.length > 5000) throw httpError(400, 'Too many songs in one export. Export in smaller batches.');
+  if (!desktopToken && entries.length > 5000) throw httpError(400, 'Too many songs in one export. Export in smaller batches.');
   const organize = body.organize !== false;
 
   let outputDir;
@@ -829,7 +838,7 @@ app.post('/api/scans/:id/convert', asyncRoute(async (req, res) => {
   if (!format) throw httpError(400, 'Choose a supported output format.');
   const entries = Array.isArray(body.entries) ? body.entries : [];
   if (entries.length === 0) throw httpError(400, 'Select at least one song to convert.');
-  if (entries.length > 500) throw httpError(400, 'Too many songs in one conversion. Convert in smaller batches.');
+  if (!desktopToken && entries.length > 500) throw httpError(400, 'Too many songs in one conversion. Convert in smaller batches.');
   const normalizedEntries = entries.map((entry) => (typeof entry === 'string'
     ? { id: entry }
     : { id: entry?.id, metadata: entry?.metadata && typeof entry.metadata === 'object' ? entry.metadata : {} }));
@@ -1098,7 +1107,18 @@ async function boot() {
       console.error('[Muzer] The saved catalog could not be restored:', error?.message || error);
     }
   }
-  app.listen(PORT, HOST, () => {
+  const listener = app.listen(PORT, HOST, () => {
+    if (desktopToken) {
+      process.parentPort.postMessage({ port: listener.address().port });
+      process.parentPort.on('message', ({ data }) => {
+        if (data === 'closing') {
+          const busy = Boolean(activeScanId) || [exportJobs, audioJobs, convertJobs]
+            .some(jobs => [...jobs.values()].some(job => job.status === 'running'));
+          process.parentPort.postMessage({ busy });
+        }
+      });
+      return;
+    }
     const shownHost = HOST === '0.0.0.0' ? 'localhost' : HOST;
     console.log(`Muzer is running at http://${shownHost}:${PORT}${DEMO_ONLY ? ' (online demo mode: only the demo library can be scanned)' : ''}`);
   });

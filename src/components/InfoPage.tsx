@@ -280,7 +280,7 @@ function HelpContent() {
           <code>Muzer --version</code><span>Print the Muzer version.</span>
           <code>Muzer --help</code><span>Show the command line help.</span>
         </div>
-        <p className="info-hint">Keep the Muzer window open while you use the app. Press Ctrl+C in that window to stop the local server.</p>
+        <p className="info-hint">{window.muzerDesktop ? 'Close the desktop window when your work is finished. The library service will close with it.' : 'Keep the Muzer window open while you use the app. Press Ctrl+C in that window to stop the local server.'}</p>
       </section>
 
       <section className="info-card info-card--wide info-contact">

@@ -1,3 +1,4 @@
+import { usePage } from './usePage';
 import { useMemo } from 'react';
 import {
   ArrowRight,
@@ -58,6 +59,9 @@ export default function DuplicatesView({
   onChooseSimilar,
   onNavigate,
 }: DuplicatesViewProps) {
+  const duplicateFoldersView = usePage(scan.duplicateFolders, 'folder groups', 20);
+  const duplicateGroupsView = usePage(scan.duplicateGroups, 'exact groups', 20);
+  const similarGroupsView = usePage(scan.similarGroups, 'possible groups', 20);
   const trackById = useMemo(() => new Map(scan.tracks.map((track) => [track.id, track])), [scan.tracks]);
   const exactByHash = useMemo(() => new Map(scan.duplicateGroups.map((group) => [group.hash, group])), [scan.duplicateGroups]);
 
@@ -151,8 +155,9 @@ export default function DuplicatesView({
             </div>
           </div>
 
+          {duplicateFoldersView.nav}
           <div className="folder-compare-grid">
-            {scan.duplicateFolders.map((group) => {
+            {duplicateFoldersView.page.map((group) => {
               const hashesByMember = new Map<string, Set<string>>();
               for (const member of group.members) {
                 const set = new Set<string>();
@@ -250,8 +255,9 @@ export default function DuplicatesView({
             <span className="count-pill">{scan.duplicateGroups.length} groups</span>
           </div>
 
+          {duplicateGroupsView.nav}
           <div className="exact-grid">
-            {scan.duplicateGroups.map((group) => (
+            {duplicateGroupsView.page.map((group) => (
               <ExactCopyCard
                 key={group.id}
                 group={group}
@@ -278,8 +284,9 @@ export default function DuplicatesView({
             <span className="count-pill count-pill--blue">{scan.similarGroups.length} possible</span>
           </div>
 
+          {similarGroupsView.nav}
           <div className="similar-grid">
-            {scan.similarGroups.map((group) => (
+            {similarGroupsView.page.map((group) => (
               <SimilarCard
                 key={group.id}
                 group={group}

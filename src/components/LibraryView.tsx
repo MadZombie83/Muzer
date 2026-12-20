@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { usePage } from './usePage';
+import { useDeferredValue, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
@@ -101,8 +102,16 @@ export default function LibraryView({
   const includedTracks = useMemo(() => tracks.filter((track) => includedIds.has(track.id)), [tracks, includedIds]);
   const includedBytes = useMemo(() => includedTracks.reduce((sum, track) => sum + track.size, 0), [includedTracks]);
 
+  const deferredQuery = useDeferredValue(query);
+  const compare = useMemo(() => new Intl.Collator(undefined, { sensitivity: 'base' }).compare, []);
+  const searchIndex = useMemo(() => {
+    const index = new Map<string, string>();
+    for (const track of tracks) index.set(track.id, searchableText(track, stateById[track.id].fields));
+    return index;
+  }, [tracks, stateById]);
+
   const visible = useMemo(() => {
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = deferredQuery.toLowerCase().split(/\s+/).filter(Boolean);
     let list = tracks.filter((track) => {
       const state = stateById[track.id];
       const plan = tapePlans[track.id];
@@ -114,7 +123,7 @@ export default function LibraryView({
       if (filter === 'edited' && !state.isEdited) return false;
       if (filter === 'excluded' && included) return false;
       if (terms.length) {
-        const haystack = searchableText(track, state.fields);
+        const haystack = searchIndex.get(track.id) ?? '';
         if (!terms.every((term) => haystack.includes(term))) return false;
       }
       return true;
@@ -123,19 +132,20 @@ export default function LibraryView({
       list = [...list].sort((a, b) => {
         const sa = stateById[a.id];
         const sb = stateById[b.id];
-        if (sort === 'title') return displayTitle(a, sa.fields).localeCompare(displayTitle(b, sb.fields), undefined, { sensitivity: 'base' });
+        if (sort === 'title') return compare(displayTitle(a, sa.fields), displayTitle(b, sb.fields));
         if (sort === 'artist') {
-          const artistDiff = (displayArtist(sa.fields) || 'zzz').localeCompare(displayArtist(sb.fields) || 'zzz', undefined, { sensitivity: 'base' });
-          return artistDiff || displayTitle(a, sa.fields).localeCompare(displayTitle(b, sb.fields), undefined, { sensitivity: 'base' });
+          const artistDiff = compare(displayArtist(sa.fields) || 'zzz', displayArtist(sb.fields) || 'zzz');
+          return artistDiff || compare(displayTitle(a, sa.fields), displayTitle(b, sb.fields));
         }
         const warnA = sa.issues.filter((i) => i.severity === 'warning').length;
         const warnB = sb.issues.filter((i) => i.severity === 'warning').length;
-        return Number(sb.needsAttention) - Number(sa.needsAttention) || warnB - warnA || displayTitle(a, sa.fields).localeCompare(displayTitle(b, sb.fields), undefined, { sensitivity: 'base' });
+        return Number(sb.needsAttention) - Number(sa.needsAttention) || warnB - warnA || compare(displayTitle(a, sa.fields), displayTitle(b, sb.fields));
       });
     }
     return list;
-  }, [tracks, stateById, includedIds, tapePlans, filter, query, sort]);
+  }, [tracks, stateById, includedIds, tapePlans, filter, deferredQuery, sort, searchIndex, compare]);
 
+  const visibleView = usePage(visible, 'songs', 100, JSON.stringify([filter,query,sort]));
   const needsLookupCount = counts.attention;
 
   const resetFilters = () => {
@@ -235,6 +245,7 @@ export default function LibraryView({
           </div>
         </div>
 
+        {visibleView.nav}
         <div className="track-table" role="table" aria-label="Songs in this folder">
           <div className="track-row track-row--head" role="row">
             <div className="cell cell--check" role="columnheader"><span className="sr-only">In clean copy</span></div>
@@ -257,7 +268,7 @@ export default function LibraryView({
               </button>
             </div>
           ) : (
-            visible.map((track) => (
+            visibleView.page.map((track) => (
               <TrackRow
                 key={track.id}
                 track={track}
@@ -273,7 +284,7 @@ export default function LibraryView({
 
         <div className="table-footer">
           <span>
-            Showing <strong>{visible.length}</strong> of {pluralize(tracks.length, 'song')}
+            Matched <strong>{visible.length}</strong> of {pluralize(tracks.length, 'song')}
             {query || filter !== 'all' ? ' with these filters' : ''}
           </span>
           <span className="table-footer__right">

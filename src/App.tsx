@@ -302,15 +302,23 @@ export default function App() {
     return map;
   }, [scan]);
 
+  // Reuse derived tags and validation results when another song is edited.
+  const derived = useMemo(() => new WeakMap<Track, { edit: TrackEdit | undefined; state: TrackState }>(), [scan]);
   const stateById = useMemo(() => {
     const result: Record<string, TrackState> = {};
     if (scan) {
       for (const track of scan.tracks) {
-        result[track.id] = getTrackState(scan.id, track, edits[track.id]);
+        const edit = edits[track.id];
+        let entry = derived.get(track);
+        if (!entry || entry.edit !== edit) {
+          entry = { edit, state: getTrackState(scan.id, track, edit) };
+          derived.set(track, entry);
+        }
+        result[track.id] = entry.state;
       }
     }
     return result;
-  }, [scan, edits]);
+  }, [scan, edits, derived]);
 
   const acousticMembership = useMemo(() => {
     const map = new Map<string, { groupKey: string; groupId: string }>();

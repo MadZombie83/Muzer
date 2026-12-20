@@ -370,6 +370,9 @@ export function resolveSavedChoices(scan, state = null) {
   const acousticChoices = {};
   if (!exactRows.length && !audioRows.length && !acousticRows.length) return { keeperByHash, audioChoices, acousticChoices };
 
+  const trackById = new Map(scan.tracks.map(track => [track.id, track]));
+  const audioPaths = new Set(audioRows.map(row => row.path));
+  const acousticPaths = new Set(acousticRows.map(row => row.path));
   const trackByPath = new Map();
   for (const track of scan.tracks) {
     try { trackByPath.set(trackAbsolutePath(scan, track), track); } catch { /* skip invalid legacy tracks */ }
@@ -380,21 +383,21 @@ export function resolveSavedChoices(scan, state = null) {
   }
   for (const group of audioState.groups) {
     for (const id of group.trackIds) {
-      const track = scan.tracks.find((item) => item.id === id);
+      const track = trackById.get(id);
       if (!track) continue;
       let abs = '';
       try { abs = trackAbsolutePath(scan, track); } catch { continue; }
-      const match = audioRows.find((row) => row.path === abs);
+      const match = audioPaths.has(abs);
       if (match) audioChoices[group.audioKey] = track.id;
     }
   }
   for (const group of audioState.acousticGroups || []) {
     for (const id of group.trackIds) {
-      const track = scan.tracks.find((item) => item.id === id);
+      const track = trackById.get(id);
       if (!track) continue;
       let abs = '';
       try { abs = trackAbsolutePath(scan, track); } catch { continue; }
-      const match = acousticRows.find((row) => row.path === abs);
+      const match = acousticPaths.has(abs);
       if (match) acousticChoices[group.key] = track.id;
     }
   }

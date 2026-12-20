@@ -8660,3 +8660,4 @@ input:focus-visible + .radio-mark {
     margin-bottom: 0;
   }
 }
+.list-pager{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;grid-column:1/-1;color:#34476b;font-size:14px}.list-pager span{margin-right:auto}

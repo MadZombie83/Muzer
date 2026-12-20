@@ -1,3 +1,4 @@
+import { usePage } from './usePage';
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -86,6 +87,8 @@ export default function ConvertView({
   const [openError, setOpenError] = useState('');
 
   const m4pTracks = useMemo(() => tracks.filter((track) => track.ext === 'm4p'), [tracks]);
+  const tracksView = usePage(tracks, 'songs', 100);
+  const m4pTracksView = usePage(m4pTracks, 'M4P files', 100);
   const freeM4p = m4pTracks.filter((track) => !track.drmProtected);
   const protectedM4p = m4pTracks.filter((track) => track.drmProtected);
   const selectedTracks = useMemo(() => tracks.filter((track) => selected.has(track.id)), [tracks, selected]);
@@ -203,8 +206,9 @@ export default function ConvertView({
               )}
             </div>
           </div>
+          {m4pTracksView.nav}
           <ul className="convert-drm__list">
-            {m4pTracks.map((track) => {
+            {m4pTracksView.page.map((track) => {
               const state = stateById[track.id];
               const title = displayTitle(track, state.fields);
               return (
@@ -376,8 +380,9 @@ export default function ConvertView({
               </button>
             </div>
 
+            {tracksView.nav}
             <div className="convert-tracklist" role="group" aria-label="Songs to convert">
-              {tracks.map((track) => {
+              {tracksView.page.map((track) => {
                 const state = stateById[track.id];
                 const title = displayTitle(track, state.fields);
                 const disabled = Boolean(track.drmProtected) || running;
