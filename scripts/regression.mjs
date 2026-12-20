@@ -11,7 +11,7 @@ import fsp from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { verifySeaNodeVersions } from './exe/sea-version.mjs';
 
@@ -95,17 +95,17 @@ async function api(base, pathname, options = {}) {
   return { status: res.status, data };
 }
 
-function postJson(base, pathname, body) {
+function postJson(base, pathname, body, headers = {}) {
   return api(base, pathname, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
 }
 
-async function waitScanData(base, scanId) {
+async function waitScanData(base, scanId, headers = {}) {
   for (let i = 0; i < 400; i++) {
-    const { data } = await api(base, `/api/scans/${scanId}`);
+    const { data } = await api(base, `/api/scans/${scanId}`, { headers });
     if (data.status === 'ready') return data;
     if (data.status === 'error') throw new Error(`Scan failed: ${data.error}`);
     await sleep(100);
@@ -113,10 +113,10 @@ async function waitScanData(base, scanId) {
   throw new Error('Scan did not finish in time.');
 }
 
-async function runScanData(base, body) {
-  const started = await postJson(base, '/api/scan', body);
+async function runScanData(base, body, headers = {}) {
+  const started = await postJson(base, '/api/scan', body, headers);
   assert.equal(started.status, 202, `scan start failed: ${JSON.stringify(started.data)}`);
-  return waitScanData(base, started.data.scanId);
+  return waitScanData(base, started.data.scanId, headers);
 }
 
 async function waitJob(base, pathname) {
@@ -145,6 +145,47 @@ async function runConversion(base, scanId, body) {
   const started = await postJson(base, `/api/scans/${scanId}/convert`, body);
   assert.equal(started.status, 202, `convert start failed: ${JSON.stringify(started.data)}`);
   return waitJob(base, `/api/convert-jobs/${started.data.jobId}`);
+}
+
+const DESKTOP_SHIM_SOURCE = `Object.defineProperty(process, 'parentPort', {
+  value: {
+    postMessage(message) { process.send?.(message); },
+    on() {},
+  },
+  configurable: true,
+});
+`;
+
+async function startDesktopServer({ stateDir, token, shimPath }) {
+  await fsp.writeFile(shimPath, DESKTOP_SHIM_SOURCE);
+  const child = spawn(process.execPath, ['--import', pathToFileURL(shimPath).href, 'server/index.mjs'], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      TIDY_DEMO_ONLY: '0',
+      MUZER_DEMO_ONLY: '0',
+      HOST: '127.0.0.1',
+      MUZER_ROOT: ROOT,
+      MUZER_DESKTOP_TOKEN: token,
+      MUZER_STATE_DIR: stateDir,
+      MUZER_NATIVE_DB: '1',
+    },
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
+  let log = '';
+  child.stdout.on('data', (chunk) => { log += chunk; });
+  child.stderr.on('data', (chunk) => { log += chunk; });
+  let timer;
+  const port = await new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`Desktop service did not report a port:\n${log}`)), 15000);
+    child.once('error', reject);
+    child.once('exit', (code) => reject(new Error(`Desktop service exited early (${code}):\n${log}`)));
+    child.on('message', (message) => {
+      if (message && typeof message.port === 'number') resolve(message.port);
+    });
+  });
+  clearTimeout(timer);
+  return { child, base: `http://127.0.0.1:${port}`, getLog: () => log };
 }
 
 async function listFiles(dir) {
@@ -802,6 +843,60 @@ try {
     console.log('ok  a saved catalog with old media fields refreshes CD/vinyl type when restored');
   } else {
     console.log('skip saved-catalog media refresh check (node:sqlite is not available)');
+  }
+
+  // ---------- Muzer Desktop service: session protection, native catalog, local scan ----------
+  if (DatabaseSync) {
+    const token = crypto.randomBytes(24).toString('hex');
+    const auth = { 'X-Muzer-Session': token };
+    const desktopState = path.join(tmpRoot, 'Desktop Native State');
+    const shimPath = path.join(tmpRoot, 'desktop-parent-port-shim.mjs');
+    const desktop1 = await startDesktopServer({ stateDir: desktopState, token, shimPath });
+    servers.push(desktop1);
+
+    assert.equal((await fetch(`${desktop1.base}/api/health`)).status, 403, 'desktop service must refuse requests without the session token');
+    assert.equal((await fetch(`${desktop1.base}/api/health`, { headers: { 'X-Muzer-Session': 'wrong-token' } })).status, 403, 'desktop service must refuse a wrong session token');
+    assert.equal((await postJson(desktop1.base, '/api/scan', { paths: [musicA] })).status, 403, 'desktop service must refuse an unauthenticated local scan');
+    const healthRes = await fetch(`${desktop1.base}/api/health`, { headers: auth });
+    assert.equal(healthRes.status, 200);
+    assert.match(healthRes.headers.get('content-security-policy') || '', /default-src 'self'.*frame-ancestors 'none'/);
+    console.log('ok  desktop service session protection refuses untagged or wrong requests and sets the desktop CSP');
+
+    const desktopResult = (await runScanData(desktop1.base, { paths: [musicA] }, auth)).result;
+    assert.equal(desktopResult.tracks.length, 27);
+    assert.equal(desktopResult.stats.scannedFiles, 27);
+
+    const nativeCatalog = path.join(desktopState, 'catalog.sqlite3');
+    const header = Buffer.alloc(16);
+    const headerHandle = await fsp.open(nativeCatalog, 'r');
+    try {
+      await headerHandle.read(header, 0, 16, 0);
+    } finally {
+      await headerHandle.close();
+    }
+    assert.equal(header.toString('utf8'), 'SQLite format 3\u0000', 'desktop catalog must be a real SQLite file');
+    const direct = new DatabaseSync(nativeCatalog);
+    try {
+      assert.equal(String(direct.prepare('PRAGMA journal_mode').get().journal_mode).toLowerCase(), 'wal');
+      assert.equal(Number(direct.prepare('SELECT count(*) AS n FROM files').get().n), 27);
+      assert.equal(Number(direct.prepare('SELECT count(*) AS n FROM roots').get().n), 1);
+    } finally {
+      direct.close();
+    }
+    await stopServer(desktop1);
+
+    const nextAuth = { 'X-Muzer-Session': crypto.randomBytes(24).toString('hex') };
+    const desktop2 = await startDesktopServer({ stateDir: desktopState, token: nextAuth['X-Muzer-Session'], shimPath });
+    servers.push(desktop2);
+    assert.equal((await fetch(`${desktop2.base}/api/health`, { headers: auth })).status, 403, 'a restarted desktop service must refuse the previous session token');
+    const reopened = await postJson(desktop2.base, '/api/catalog/open', {}, nextAuth);
+    assert.equal(reopened.status, 200, `desktop catalog reopen failed: ${JSON.stringify(reopened.data)}`);
+    assert.equal(reopened.data.result.restored, true);
+    assert.equal(reopened.data.result.tracks.length, 27);
+    await stopServer(desktop2);
+    console.log('ok  desktop local scan saves a native SQLite catalog and restores 27 tracks after restart');
+  } else {
+    console.log('skip desktop native catalog checks (node:sqlite is not available)');
   }
 
   // ---------- Windows installer and build assets ----------
