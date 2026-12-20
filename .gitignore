@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.tmp/
+demo-exports/
+test-results/
+playwright-report/
+*.log
+npm-debug.log*
+.DS_Store
+.env
+release/
+Muzer-source.zip
