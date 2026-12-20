@@ -21,10 +21,10 @@ jobs:
           cd /tmp/muzer-publish
           curl -fsSL --retry 5 --retry-delay 3 -o muzer-update-source.tar.gz "https://files.catbox.moe/y87hui.gz"
           curl -fsSL --retry 5 --retry-delay 3 -o SHA256SUMS.txt "https://files.catbox.moe/ksje12.txt"
-          curl -fsSL --retry 5 --retry-delay 3 -o Muzer-Linux-x64 "https://temp.sh/Znhfp/Muzer-Linux-x64"
-          curl -fsSL --retry 5 --retry-delay 3 -o Muzer-Linux-x64.AppImage "https://temp.sh/TdrIg/Muzer-Linux-x64.AppImage"
-          curl -fsSL --retry 5 --retry-delay 3 -o Muzer-Windows-x64.exe "https://temp.sh/JFkey/Muzer-Windows-x64.exe"
-          curl -fsSL --retry 5 --retry-delay 3 -o Muzer-Setup-Windows-x64.exe "https://temp.sh/aAKQA/Muzer-Setup-Windows-x64.exe"
+          curl -fsSL --retry 5 --retry-delay 3 -X POST -o Muzer-Linux-x64 "https://temp.sh/Znhfp/Muzer-Linux-x64"
+          curl -fsSL --retry 5 --retry-delay 3 -X POST -o Muzer-Linux-x64.AppImage "https://temp.sh/TdrIg/Muzer-Linux-x64.AppImage"
+          curl -fsSL --retry 5 --retry-delay 3 -X POST -o Muzer-Windows-x64.exe "https://temp.sh/JFkey/Muzer-Windows-x64.exe"
+          curl -fsSL --retry 5 --retry-delay 3 -X POST -o Muzer-Setup-Windows-x64.exe "https://temp.sh/aAKQA/Muzer-Setup-Windows-x64.exe"
           sha256sum -c SHA256SUMS.txt
       - name: Verify source archive and apply it
         run: |
