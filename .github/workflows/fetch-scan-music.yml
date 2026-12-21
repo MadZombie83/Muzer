@@ -1,0 +1,73 @@
+name: Fetch scan music
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Add public-domain recording and attribution
+        run: |
+          set -euo pipefail
+          mkdir -p public/audio
+          curl -fsSL --retry 5 --retry-delay 3 \
+            'https://upload.wikimedia.org/wikipedia/commons/c/c3/Second_Hand_Rose_%281921_recording%29.mp3' \
+            -o public/audio/second-hand-rose-fanny-brice-1921.mp3
+          echo '8d4bfa8addd016fe1f3ee9f6449bf3d017653afd7e6cd740dfe570979c5cd129  public/audio/second-hand-rose-fanny-brice-1921.mp3' | sha256sum -c -
+          node <<'NODE'
+          const fs = require('node:fs');
+          const readmeAnchor = 'so reopening the catalog stays consistent.\n\n## Stronger file protection';
+          const readme = fs.readFileSync('README.md', 'utf8');
+          if (!readme.includes(readmeAnchor)) throw new Error('README anchor not found');
+          const musicSection = [
+            'so reopening the catalog stays consistent.',
+            '',
+            '## Scan screen music',
+            '',
+            "A scan starts the 1921 recording of **“Second Hand Rose”** sung by **Fanny Brice** (words by Grant Clarke, music by James F. Hanley; Victor 45263, recorded November 8, 1921). The tonearm moves onto the record and the needle moves inward with the song's playback position. The recording loops during long scans. It stops when the scan finishes, fails or is cancelled; the scan itself works the same when sound is muted or unavailable.",
+            '',
+            'The recording is in the public domain in the United States (published in 1921) and in countries with life-plus-70 or shorter terms: Fanny Brice died in 1951, Grant Clarke in 1931 and James F. Hanley in 1942. Source: [Library of Congress National Jukebox](https://www.loc.gov/item/jukebox-50924/) via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Second_Hand_Rose_(1921_recording).mp3). See [docs/SCAN-MUSIC.md](docs/SCAN-MUSIC.md) for the full source, checksum and attribution.',
+            '',
+            '## Stronger file protection',
+          ].join('\n');
+          fs.writeFileSync('README.md', readme.replace(readmeAnchor, musicSection));
+          const infoPath = 'src/components/InfoPage.tsx';
+          const info = fs.readFileSync(infoPath, 'utf8');
+          const infoAnchor = '        <article className="info-card">\n          <h2>Third-party components</h2>';
+          if (!info.includes(infoAnchor)) throw new Error('InfoPage anchor not found');
+          const card = [
+            '        <article className="info-card">',
+            '          <h2>Scan screen music</h2>',
+            '          <p><strong>“Second Hand Rose”</strong> — Fanny Brice (vocal), words by Grant Clarke, music by James F. Hanley. Victor 45263, recorded November 8, 1921.</p>',
+            '          <p>Source: Library of Congress National Jukebox, via Wikimedia Commons. The recording, song and lyrics are in the public domain. The song plays during a scan and stops when the scan ends, fails or is cancelled.</p>',
+            '          <p><a className="text-link" href="https://github.com/MadZombie83/Muzer/blob/main/docs/SCAN-MUSIC.md" target="_blank" rel="noopener noreferrer">Public-domain source and attribution</a></p>',
+            '        </article>',
+            '',
+            '',
+          ].join('\n');
+          fs.writeFileSync(infoPath, info.replace(infoAnchor, card + infoAnchor));
+          NODE
+
+      - name: Commit recording and attribution
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/audio/second-hand-rose-fanny-brice-1921.mp3 README.md src/components/InfoPage.tsx
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Add public-domain scan recording and attribution" -m "Bundle Fanny Brice's 1921 recording of Second Hand Rose from Wikimedia Commons and document its source and public-domain status." -m "🤖 Generated with Freebuff" -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
+            git push origin HEAD:main
+          fi
