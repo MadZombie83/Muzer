@@ -1,4 +1,4 @@
-/* Scan-screen tonearm: swing onto the outer groove, then move inward with scan progress. */
+/* Scan-screen tonearm: swing onto the outer groove, then move inward with song playback. */
 .scanning-visual .scanning-tonearm {
   position: absolute;
   top: 16px;
