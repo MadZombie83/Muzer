@@ -11,3 +11,5 @@ npm-debug.log*
 release/
 Muzer-source.zip
 desktop/service.cjs
+.security-tools/
+security-reports/
