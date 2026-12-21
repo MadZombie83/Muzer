@@ -4,7 +4,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import { isLinkLikeStat } from './safety.mjs';
+import { isInside, isLinkLikeStat } from './safety.mjs';
 
 let STATE_DIR = '';
 let loaded = false;
@@ -122,11 +122,6 @@ export async function collectReceipt(dir) {
   return files;
 }
 
-function inside(child, parent) {
-  const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
-
 function undoError(status, message) {
   const error = new Error(message);
   error.status = status;
@@ -169,10 +164,10 @@ async function undoRunVerified(runId, { recoveryDir }) {
   if (!recoveryDir || typeof recoveryDir !== 'string') throw undoError(400, 'Choose a recovery folder.');
   const recovery = path.resolve(recoveryDir);
   if (recovery === path.parse(recovery).root) throw undoError(400, 'Choose a folder other than the disk root for recovery.');
-  if (inside(recovery, outputDir) || inside(outputDir, recovery)) {
+  if (isInside(recovery, outputDir) || isInside(outputDir, recovery)) {
     throw undoError(400, 'Choose a recovery folder outside the output folder.');
   }
-  if (inside(recovery, getStateDir()) || inside(getStateDir(), recovery)) {
+  if (isInside(recovery, getStateDir()) || isInside(getStateDir(), recovery)) {
     throw undoError(400, 'Choose a recovery folder outside Muzer\'s app data folder.');
   }
   const sourceRoots = [];
@@ -184,7 +179,7 @@ async function undoRunVerified(runId, { recoveryDir }) {
   }
   if (run.sourceRoot) sourceRoots.push(path.resolve(run.sourceRoot));
   for (const sourceRoot of sourceRoots) {
-    if (inside(recovery, sourceRoot) || inside(sourceRoot, recovery)) {
+    if (isInside(recovery, sourceRoot) || isInside(sourceRoot, recovery)) {
       throw undoError(400, 'Choose a recovery folder outside your music folders.');
     }
   }
@@ -203,14 +198,14 @@ async function undoRunVerified(runId, { recoveryDir }) {
     throw undoError(400, 'Choose a recovery folder on the same drive as the output folder.');
   }
   const recoveryCanonical = await fsp.realpath(recovery).catch(() => recovery);
-  if (inside(recoveryCanonical, outputDir) || inside(outputDir, recoveryCanonical)) {
+  if (isInside(recoveryCanonical, outputDir) || isInside(outputDir, recoveryCanonical)) {
     throw undoError(400, 'Choose a recovery folder outside the output folder.');
   }
-  if (inside(recoveryCanonical, getStateDir()) || inside(getStateDir(), recoveryCanonical)) {
+  if (isInside(recoveryCanonical, getStateDir()) || isInside(getStateDir(), recoveryCanonical)) {
     throw undoError(400, 'Choose a recovery folder outside Muzer\'s app data folder.');
   }
   for (const sourceRoot of sourceRoots) {
-    if (inside(recoveryCanonical, sourceRoot) || inside(sourceRoot, recoveryCanonical)) {
+    if (isInside(recoveryCanonical, sourceRoot) || isInside(sourceRoot, recoveryCanonical)) {
       throw undoError(400, 'Choose a recovery folder outside your music folders.');
     }
   }

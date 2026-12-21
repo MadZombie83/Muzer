@@ -8,7 +8,8 @@ import { createHash, randomUUID } from 'node:crypto';
 
 export function isInside(child, parent) {
   const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  // Only the exact '..' segment climbs out. A real folder such as '..oldrips' is inside its parent.
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
 export function samePath(a, b) {

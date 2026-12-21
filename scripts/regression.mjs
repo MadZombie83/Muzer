@@ -772,6 +772,49 @@ try {
   await fsp.writeFile(safeSong, safeBytesBefore);
   console.log('ok  symlinks, linked roots and linked outputs are refused; changed sources abort copy and convert');
 
+  // ---------- A folder named like '..oldrips' must not bypass containment checks ----------
+  const dotsRoot = path.join(tmpRoot, 'Dots Music');
+  const dotsFolder = path.join(dotsRoot, '..oldrips');
+  await fsp.mkdir(dotsFolder, { recursive: true });
+  await fsp.copyFile(path.join(musicA, 'Jazz Favorites', '01 - Take Five.mp3'), path.join(dotsRoot, 'Dots Song.mp3'));
+  const dotsScan = (await runScanData(base2, { paths: [dotsRoot] })).result;
+  const dotsTrack = findTrack(dotsScan, 'Dots Song.mp3');
+  const dotsEntry = { id: dotsTrack.id, dirty: false, metadata: { ...dotsTrack.tags, artist: '..oldrips', cover: { kind: 'keep' } } };
+  const dotsInsideExport = await postJson(base2, `/api/scans/${dotsScan.id}/export`, {
+    outputDir: path.join(dotsFolder, 'Clean'),
+    organize: true,
+    entries: [dotsEntry],
+  });
+  assert.equal(dotsInsideExport.status, 400, `export inside a dot-dot-named folder must be refused: ${JSON.stringify(dotsInsideExport.data)}`);
+  assert.match(dotsInsideExport.data.error, /outside the music folder/i);
+  const dotsInsideConvert = await postJson(base2, `/api/scans/${dotsScan.id}/convert`, {
+    format: 'flac',
+    outputDir: path.join(dotsFolder, 'Converted'),
+    entries: [dotsEntry],
+  });
+  assert.equal(dotsInsideConvert.status, 400, `convert inside a dot-dot-named folder must be refused: ${JSON.stringify(dotsInsideConvert.data)}`);
+  assert.match(dotsInsideConvert.data.error, /outside the music folder/i);
+  assert.deepEqual(await listFiles(dotsFolder), [], 'a refused output inside a dot-dot-named folder must stay empty');
+
+  const dotsOut = path.join(tmpRoot, 'Dots Output');
+  const dotsExport = await runExport(base2, dotsScan.id, {
+    outputDir: dotsOut,
+    organize: true,
+    entries: [dotsEntry],
+  });
+  assert.equal(dotsExport.exportedCount, 1, `dot-name export failed: ${JSON.stringify(dotsExport.warnings)}`);
+  assert.ok((await listFiles(dotsOut)).some((file) => file.startsWith('..oldrips/')), 'an artist folder named like ..oldrips must work inside the output folder');
+  const dotsOutReal = await fsp.realpath(dotsOut);
+  const dotsRun = (await api(base2, '/api/history')).data.runs.find((run) => run.kind === 'clean-copy' && run.outputDir && path.resolve(run.outputDir) === dotsOutReal);
+  assert.ok(dotsRun, 'expected the dot-name export in the history');
+  const dotsRecovery = await postJson(base2, `/api/history/runs/${dotsRun.id}/undo`, {
+    recoveryDir: path.join(dotsFolder, 'Recovery'),
+  });
+  assert.equal(dotsRecovery.status, 400, `recovery inside a dot-dot-named folder must be refused: ${JSON.stringify(dotsRecovery.data)}`);
+  assert.match(dotsRecovery.data.error, /outside your music folders/i);
+  assert.ok(fs.existsSync(dotsOut), 'a refused recovery folder must leave the output in place');
+  console.log('ok  folders named with two leading dots do not bypass source, output or recovery containment');
+
   // Clean copy of the untouched main library must match every original byte and timestamp.
   assert.deepEqual(await snapshot(musicA), musicBefore, 'original music files changed during the regression run');
   console.log('ok  original music files are byte-for-byte and timestamp untouched');

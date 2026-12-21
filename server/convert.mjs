@@ -11,6 +11,7 @@ import { getStateDir } from './history.mjs';
 import {
   validateDestination,
   validateTrackSource,
+  isInside,
   ensureSafeSubdirs,
   partialPathFor,
   publishVerifiedFile,
@@ -350,7 +351,7 @@ export async function convertTracks({ scan, covers, entries, formatKey, outputDi
 
       dest = buildConvertDestination({ track, meta, ext: def.ext, outputDir: resolvedOut, usedPaths });
       const parentRel = path.relative(resolvedOut, path.dirname(dest));
-      if (parentRel.startsWith('..') || path.isAbsolute(parentRel)) throw new Error('The target path is outside the converted songs folder.');
+      if (!isInside(path.dirname(dest), resolvedOut)) throw new Error('The target path is outside the converted songs folder.');
       await ensureSafeSubdirs(resolvedOut, parentRel);
       relOutGuess = path.relative(resolvedOut, dest).split(path.sep).join('/');
       tempDest = partialPathFor(dest, 'convert');

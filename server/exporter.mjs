@@ -9,6 +9,7 @@ import { getStateDir } from './history.mjs';
 import {
   validateDestination,
   validateTrackSource,
+  isInside,
   ensureSafeSubdirs,
   partialPathFor,
   publishVerifiedFile,
@@ -471,7 +472,7 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
         const outExt = track.lossless ? 'flac' : 'mp3';
         dest = buildTapeDestination({ source: track, meta, organize: Boolean(organize), outputDir: resolvedOut, usedPaths, outExt });
         const parentRel = path.relative(resolvedOut, path.dirname(dest));
-        if (parentRel.startsWith('..') || path.isAbsolute(parentRel)) throw new Error('The target path is outside the clean copy folder.');
+        if (!isInside(path.dirname(dest), resolvedOut)) throw new Error('The target path is outside the clean copy folder.');
         await ensureSafeSubdirs(resolvedOut, parentRel);
         tempDest = partialPathFor(dest, 'tape');
         await encodeTapeSegment({ sourcePath: source, start, end, destPath: tempDest, cleanup: Boolean(entry.cleanup) });
@@ -510,7 +511,7 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
       } else {
         dest = buildDestination({ track, meta, organize: Boolean(organize), outputDir: resolvedOut, usedPaths });
         const parentRel = path.relative(resolvedOut, path.dirname(dest));
-        if (parentRel.startsWith('..') || path.isAbsolute(parentRel)) throw new Error('The target path is outside the clean copy folder.');
+        if (!isInside(path.dirname(dest), resolvedOut)) throw new Error('The target path is outside the clean copy folder.');
         await ensureSafeSubdirs(resolvedOut, parentRel);
         tempDest = partialPathFor(dest, 'copy');
         await fsp.copyFile(source, tempDest, fs.constants.COPYFILE_EXCL);
