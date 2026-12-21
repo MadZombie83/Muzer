@@ -221,6 +221,17 @@ A lot of music was captured from audio tapes, CDs and vinyl records years ago: o
 
 Automatic gap detection works best on recordings with clear pauses and steady noise. Songs that run into each other, live tapes, DJ mixes or very noisy records may need a higher **Fewer songs** / shorter gap setting, or manual splits. Always listen to a few cuts before you delete anything.
 
+## Audio Studio processing engine (Stage 1)
+
+Stage 1 adds the backend for a new Audio Studio. **There is no Audio Studio screen or API route yet**, and the existing Muzer screens do not use these modules yet.
+
+- **Analysis (`server/audio-analysis.mjs`):** reads a mono or stereo file once and reports loudness (EBU R128), true and sample peaks, RMS, crest factor, channel balance, stereo phase, DC offset, clipping runs and octave-band balance. Measured values are separated from estimated hints (noise floor, possible clipping, possible DC offset and warning conditions). Estimated hints can be wrong for unusual recordings, such as continuous tones. A silence-boundary helper suggests trim points without changing the file.
+- **Processing (`server/studio-engine.mjs`):** an ordered chain of 27 labelled FFmpeg-based effects. This includes restoration (DC removal, hum removal, noise reduction, declick, experimental clipping repair, de-esser, manual speed and pitch correction), enhancement (filters, channel tools, stereo width, EQ, bass/treble, saturation) and mastering (compressor, noise gate, peak limiter, gain, two-pass loudness normalization, fade, trim). The engine checks mono/stereo needs along the chain and refuses invalid orders before rendering. Preview and export will use the same engine. Clipping repair is marked experimental and cannot recover missing detail. The peak limiter is not an oversampled true-peak limiter. Speed and pitch correction is manual and does not fix wow and flutter.
+- **File protection:** every render writes a new file. The engine refuses to overwrite an existing file or use the source as the destination, checks the source hash before and after processing, verifies the new file by decoding it again, publishes it atomically and removes temporary files. Output formats are WAV 16/24-bit, FLAC 16/24-bit and MP3 320 kbps, with optional sample rate and channel settings.
+- **Tests:** `npm run studio-test` builds synthetic test sounds (tones, noise, hum, clicks, clipped peaks, stereo phase, dynamic level) and checks the analysis, each effect family, formats, loudness target accuracy and file protection. It uses no real music files and is also part of `npm test` and CI.
+
+Stage 2 will add the studio screen, previews, A/B listening, presets and effect chain editing. Stage 3 will add saved projects in SQLite, Tape integration (keeping the complete cassette source by default for archive exports), batch processing and advanced repair. See `IMPLEMENTATION.md` for the API, effect defaults, analysis fields and the full list of work not included yet.
+
 ## Your originals stay untouched
 
 - Muzer only **reads** your music folder. Recording analysis, Waveforms, conversion and cutting never write to the original files.
