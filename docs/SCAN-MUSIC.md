@@ -24,11 +24,11 @@ Attribution line:
 
 The composition, the lyrics and the sound recording have separate copyrights. All three are in the public domain:
 
-- **Sound recording:** First published in 1921. Under the Music Modernization Act (17 U.S.C. § 1401), sound recordings first published before January 1, 1923 entered the US public domain on January 1, 2022. In countries with a 70-year recording term, the recording's term has also expired. Wikimedia Commons tags the file as public domain in the United States (`PD-US-record-expired`) and in countries with life-plus-70 or shorter terms.
+- **Sound recording:** First published in 1921. Under the Music Modernization Act (17 U.S.C. § 1401), sound recordings first published before January 1, 1923 entered the US public domain on January 1, 2022. In countries that protect recordings for 70 years from publication, that term ended in 1991. Wikimedia Commons tags the file as public domain in the United States (`PD-US-record-expired`) and in countries with life-plus-70 or shorter terms.
 - **Composition and lyrics:** “Second Hand Rose” was published in 1921 by Shapiro, Bernstein & Co. In the United States, works published before 1931 are in the public domain. Grant Clarke died on May 16, 1931, and James F. Hanley died on February 8, 1942, so life-plus-70 copyright ended in 2001 and 2012.
 - **Performer:** Fanny Brice died on May 29, 1951, so life-plus-70 rights ended on December 31, 2021.
 
-The recording is therefore free to use in the United States and in countries with life-plus-70, life-plus-80, or shorter copyright terms. Check your local law for other countries. This note is not legal advice.
+The recording is therefore free to use in the United States and in countries with life-plus-70 or shorter copyright terms. Countries with longer terms, such as life-plus-80, may still protect the performance because Fanny Brice died in 1951. Check your local law for other countries. This note is not legal advice.
 
 ## Source references
 
