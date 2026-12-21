@@ -1,6 +1,7 @@
 import { ShieldCheck, X } from 'lucide-react';
 import Logo from './Logo';
 import type { ScanProgress } from '../types';
+import './ScanningScreen.css';
 
 interface ScanningScreenProps {
   rootLabel: string;
@@ -13,6 +14,8 @@ export default function ScanningScreen({ rootLabel, demo, progress, onCancel }: 
   const total = progress?.total || 0;
   const processed = progress?.processed || 0;
   const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0;
+  const recordProgress = total > 0 ? Math.min(1, Math.max(0, processed / total)) : 0;
+  const needleAngle = Math.round(recordProgress * 22 * 10) / 10;
   const currentFile = progress?.current ? progress.current.split('/').pop() || progress.current : '';
 
   return (
@@ -28,7 +31,9 @@ export default function ScanningScreen({ rootLabel, demo, progress, onCancel }: 
           <div className="scanning-disc">
             <div className="scanning-disc__label"><LogoMarkMini /></div>
           </div>
-          <div className="scanning-needle" />
+          <div className="scanning-tonearm">
+            <div className="scanning-needle" style={{ transform: `rotate(${needleAngle}deg)` }} />
+          </div>
         </div>
 
         <span className="kicker kicker--plain">{demo ? 'Demo library' : 'Reading your collection'}</span>
