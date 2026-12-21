@@ -145,6 +145,12 @@ The catalog stores:
 
 Scanning two or more roots at once, **Check all audio**, export, convert, tape analysis and audio streaming all use each track's own root and local path. Only one scan runs at a time: a second scan or catalog root change while a scan is running is refused with “A scan is already running…” instead of overlapping writes to the catalog. The **Cancel** button on the scanning screen stops watching your progress; the scan finishes safely in the background and the home screen reports the same message if you try to start another scan before it ends. Remove a root through the catalog API (`DELETE /api/catalog/roots`) or scan a new folder list; removing a root also removes its stored files and choices and updates (or clears) the latest saved scan header so reopening the catalog stays consistent.
 
+## Scan screen music
+
+A scan starts the 1921 recording of **“Second Hand Rose”** sung by **Fanny Brice** (words by Grant Clarke, music by James F. Hanley; Victor 45263, recorded November 8, 1921). The tonearm moves onto the record and the needle moves inward with the song's playback position. The recording loops during long scans. It stops when the scan finishes, fails or is cancelled; the scan itself works the same when sound is muted or unavailable.
+
+The recording is in the public domain in the United States (published in 1921) and in countries with life-plus-70 or shorter terms: Fanny Brice died in 1951, Grant Clarke in 1931 and James F. Hanley in 1942. Source: [Library of Congress National Jukebox](https://www.loc.gov/item/jukebox-50924/) via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Second_Hand_Rose_(1921_recording).mp3). See [docs/SCAN-MUSIC.md](docs/SCAN-MUSIC.md) for the full source, checksum and attribution.
+
 ## Stronger file protection
 
 - **Canonical paths everywhere.** Music roots and output folders are resolved through their closest real path before overlap checks. Output and recovery folders cannot be the disk root, inside or a parent of any scanned music folder, inside or a parent of Muzer's app data folder, or a link. Checks use every root when several folders are scanned.

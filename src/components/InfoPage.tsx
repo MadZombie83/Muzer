@@ -420,6 +420,13 @@ function LegalContent() {
         </article>
 
         <article className="info-card">
+          <h2>Scan screen music</h2>
+          <p><strong>“Second Hand Rose”</strong> — Fanny Brice (vocal), words by Grant Clarke, music by James F. Hanley. Victor 45263, recorded November 8, 1921.</p>
+          <p>Source: Library of Congress National Jukebox, via Wikimedia Commons. The recording, song and lyrics are in the public domain. The song plays during a scan and stops when the scan ends, fails or is cancelled.</p>
+          <p><a className="text-link" href="https://github.com/MadZombie83/Muzer/blob/main/docs/SCAN-MUSIC.md" target="_blank" rel="noopener noreferrer">Public-domain source and attribution</a></p>
+        </article>
+
+        <article className="info-card">
           <h2>Third-party components</h2>
           <p>Muzer bundles Node.js, FFmpeg, SQLite and sql.js, React, Express, music-metadata, lucide-react, Fontsource fonts and other libraries. Each remains under its own license and copyright.</p>
           <ul className="info-list">
