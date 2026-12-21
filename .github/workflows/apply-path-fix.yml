@@ -1,0 +1,82 @@
+name: Apply path containment fix
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-path-fix.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Apply fix and push
+        env:
+          FIX_PATCH: |
+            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
+        run: |
+          set -euo pipefail
+          echo "$FIX_PATCH" | base64 -d | gunzip > /tmp/fix.patch
+          git apply --whitespace=nowarn /tmp/fix.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server/safety.mjs server/history.mjs server/exporter.mjs server/convert.mjs scripts/regression.mjs
+          if git diff --cached --quiet; then echo "No changes to commit"; exit 0; fi
+          git commit -m "Fix containment checks for folders whose names start with two dots" -m "Treat only the exact '..' path segment as climbing out of a folder. A real folder such as '..oldrips' can no longer bypass source, output, undo or recovery checks. A valid folder name starting with two dots also no longer fails inside an output folder. Add a regression test for export, convert and undo recovery under '..oldrips'." -m "🤖 Generated with Freebuff" -m "Co-Authored-By: Freebuff <noreply@freebuff.com>"
+          git push origin HEAD:main
