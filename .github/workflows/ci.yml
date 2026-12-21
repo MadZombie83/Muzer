@@ -48,5 +48,8 @@ jobs:
         env:
           MUZER_NATIVE_DB: '1'
 
+      - name: Studio processing tests
+        run: npm run studio-test
+
       - name: Playwright browser tests
         run: npm run test:browser
