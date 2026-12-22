@@ -8,7 +8,7 @@ On Linux x64, extract Muzer-Desktop-Linux-x64.tar.gz and run ./Muzer-Desktop-Lin
 
 ## Development
 
-Use Node 24 and npm ci. Run npm run desktop for development. For Windows x64 use a clean checkout on Windows x64, npm run desktop:pack and then makensis desktop/setup.nsi with NSIS 3.11. The result is in release. The installer is unsigned. For cross-builds set DESKTOP_PLATFORM=win32, ELECTRON_DIST to an extracted Windows x64 Electron of the pinned version and FFMPEG_PATH to the Windows ffmpeg.exe (this build used FFmpeg 7.1 from imageio-ffmpeg). Review third-party licenses before redistribution. For Linux, run DESKTOP_PLATFORM=linux npm run desktop:pack, then package release/desktop-linux as Muzer-Desktop-Linux-x64.tar.gz (for example with tar --transform='s,^desktop-linux,Muzer-Desktop-Linux-x64,').
+Use Node 24 and npm ci. Run npm run desktop for development. For Windows x64 use a clean checkout on Windows x64, npm run desktop:pack and then makensis desktop/setup.nsi with NSIS 3.x. The result is in release. The installer is unsigned. The rebuilt 2.0.0 desktop packages were built with Node 24.24.0 and FFmpeg from ffmpeg-static; the Windows desktop app was packed on a Windows runner, and Muzer-Desktop-Setup-x64.exe was compiled on an Ubuntu runner with NSIS 3.10. For cross-builds set DESKTOP_PLATFORM=win32, ELECTRON_DIST to an extracted Windows x64 Electron of the pinned version and FFMPEG_PATH to the Windows ffmpeg.exe. Review third-party licenses before redistribution. For Linux, run DESKTOP_PLATFORM=linux npm run desktop:pack, then package release/desktop-linux as Muzer-Desktop-Linux-x64.tar.gz (for example with tar --transform='s,^desktop-linux,Muzer-Desktop-Linux-x64,').
 
 ## Performance check
 

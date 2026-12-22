@@ -6,15 +6,10 @@ That license does not replace, restrict or relicense third-party components.
 Each component keeps its original notices, copyrights and license terms.
 
 SELF-CONTAINED EXECUTABLES AND RUNTIMES
-Node.js 24.22.1 (Windows executable):
+Node.js 24.24.0 (Windows and Linux executables):
 MIT-style Node.js license with bundled third-party notices.
 licenses/NODEJS-24-LICENSE.txt
-https://github.com/nodejs/node/releases/tag/v24.22.1
-
-Node.js 26.13.0 (Linux executable):
-MIT-style Node.js license with bundled third-party notices.
-licenses/NODEJS-26-LICENSE.txt
-https://github.com/nodejs/node/releases/tag/v26.13.0
+https://github.com/nodejs/node/releases/tag/v24.24.0
 
 FFmpeg 6.1.1-essentials_build (Windows executable, www.gyan.dev):
 GPL-3.0-or-later. This is the Windows FFmpeg binary selected by
