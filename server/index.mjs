@@ -37,6 +37,9 @@ import {
   validateTrackSource,
   canonicalizePath,
   isInside,
+  samePath,
+  lstatOrNull,
+  isLinkLikeStat,
 } from './safety.mjs';
 import { configureHistory, defaultStateDir, addRun, getRun, listHistory, logEvent, collectReceipt, undoRun } from './history.mjs';
 import { configureSettings, getSettings, setSettings } from './settings.mjs';
@@ -76,23 +79,128 @@ const PORT = desktopToken ? 0 : Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || (DEMO_ONLY ? '0.0.0.0' : '127.0.0.1');
 const MAX_SCANS = desktopToken ? 2 : 4;
 const MAX_JOBS = 20;
+const MAX_RUNNING_JOBS = desktopToken ? 4 : 6;
+const DEMO_MAX_RUNNING_JOBS = 2;
+const LOOPBACK_BIND = !desktopToken && ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(String(HOST).trim().toLowerCase());
+const COVER_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://apple.com https://*.apple.com https://mzstatic.com https://*.mzstatic.com https://deezer.com https://*.deezer.com https://dzcdn.net https://*.dzcdn.net",
+  "media-src 'self' blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+function parseRequestUrl(req) {
+  const raw = req.headers?.host;
+  if (!raw || typeof raw !== 'string') return null;
+  try {
+    return new URL(`http://${raw}`);
+  } catch {
+    return null;
+  }
+}
+
+function parseRequestHost(req) {
+  return parseRequestUrl(req)?.hostname.toLowerCase() || '';
+}
+
+function isLoopbackHostname(host) {
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+}
+
+const demoRateBuckets = new Map();
+function demoRateLimit(bucket, limit, windowMs) {
+  return (req, res, next) => {
+    if (!DEMO_ONLY) return next();
+    const ip = req.socket.remoteAddress || 'unknown';
+    const key = `${bucket}:${ip}`;
+    const now = Date.now();
+    let entry = demoRateBuckets.get(key);
+    if (!entry || entry.reset <= now) {
+      entry = { count: 0, reset: now + windowMs };
+      demoRateBuckets.set(key, entry);
+    }
+    entry.count += 1;
+    if (demoRateBuckets.size > 1000) {
+      for (const [entryKey, value] of demoRateBuckets) {
+        if (value.reset <= now) demoRateBuckets.delete(entryKey);
+      }
+      while (demoRateBuckets.size > 1000) demoRateBuckets.delete(demoRateBuckets.keys().next().value);
+    }
+    if (entry.count > limit) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((entry.reset - now) / 1000))));
+      return res.status(429).json({ error: 'The online preview is busy. Wait a moment and try again.' });
+    }
+    next();
+  };
+}
+const demoMutationLimit = demoRateLimit('mutate', 120, 60_000);
+const demoLookupLimit = demoRateLimit('lookup', 30, 60_000);
+const demoScanLimit = demoRateLimit('scan', 12, 60_000);
+const demoJobLimit = demoRateLimit('job', 20, 60_000);
 
 const app = express();
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=()');
+  if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 if (desktopToken) {
   delete process.env.MUZER_DESKTOP_TOKEN;
   app.use((req, res, next) => {
     if (req.headers['x-muzer-session'] !== desktopToken) return res.sendStatus(403);
-    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
     next();
   });
 }
-app.use(express.json({ limit: desktopToken ? '128mb' : '12mb' }));
 app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (LOOPBACK_BIND) {
+    const host = parseRequestHost(req);
+    if (!isLoopbackHostname(host)) return res.status(403).json({ error: 'Requests must use the local Muzer address.' });
+  }
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    if (String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'cross-site') {
+      return res.status(403).json({ error: 'Cross-site requests are not allowed.' });
+    }
+    if (req.headers.origin) {
+      let originUrl;
+      try {
+        originUrl = new URL(String(req.headers.origin));
+      } catch {
+        return res.status(403).json({ error: 'Cross-site requests are not allowed.' });
+      }
+      if (originUrl.protocol !== 'http:' && originUrl.protocol !== 'https:') {
+        return res.status(403).json({ error: 'Cross-site requests are not allowed.' });
+      }
+      const originHost = originUrl.hostname.toLowerCase();
+      const requestUrl = parseRequestUrl(req);
+      const requestHost = requestUrl?.hostname.toLowerCase() || '';
+      const sameHost = Boolean(originHost && requestHost && originHost === requestHost);
+      const sameOrigin = sameHost && Boolean(requestUrl) && originUrl.port === requestUrl.port;
+      const viteDev = LOOPBACK_BIND && isLoopbackHostname(originHost) && originUrl.port === '5173';
+      const allowed = LOOPBACK_BIND ? (sameOrigin || viteDev) : sameHost;
+      if (!allowed) return res.status(403).json({ error: 'Cross-site requests are not allowed.' });
+    }
+  }
   next();
 });
+app.use('/api', (req, res, next) => {
+  if (DEMO_ONLY && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return demoMutationLimit(req, res, next);
+  next();
+});
+app.use('/api/lookup', demoLookupLimit);
+app.use(express.json({ limit: desktopToken ? '128mb' : '12mb' }));
 
 /** @type {Map<string, any>} */
 const scans = new Map();
@@ -113,6 +221,7 @@ function assertNoActiveScan() {
 function httpError(status, message) {
   const error = new Error(message);
   error.status = status;
+  error.expose = true;
   return error;
 }
 
@@ -134,6 +243,53 @@ function expandPath(input) {
 function timestampSlug(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+function assertJobCapacity(jobs) {
+  const limit = DEMO_ONLY ? DEMO_MAX_RUNNING_JOBS : MAX_RUNNING_JOBS;
+  let running = 0;
+  for (const job of jobs.values()) if (job.status === 'running') running++;
+  if (running >= limit) throw httpError(429, 'Muzer is busy with another job. Wait for it to finish, then try again.');
+}
+
+function trimJobs(jobs) {
+  if (jobs.size <= MAX_JOBS) return;
+  const oldestFirst = [...jobs.values()].sort((a, b) => a.createdAt - b.createdAt);
+  for (const job of oldestFirst) {
+    if (jobs.size <= MAX_JOBS) break;
+    if (job.status !== 'running') jobs.delete(job.id);
+  }
+}
+
+async function pruneDemoExports(keep = 12) {
+  if (!DEMO_ONLY) return;
+  const protectedPaths = new Set([STATE_DIR]);
+  for (const jobs of [exportJobs, audioJobs, convertJobs]) {
+    for (const job of jobs.values()) {
+      if (job.status === 'running' && job.outputDir) protectedPaths.add(job.outputDir);
+    }
+  }
+  const isProtected = (candidate) => {
+    for (const protectedPath of protectedPaths) {
+      if (samePath(candidate, protectedPath) || isInside(candidate, protectedPath) || isInside(protectedPath, candidate)) return true;
+    }
+    return false;
+  };
+  try {
+    const entries = await fsp.readdir(DEMO_EXPORTS_DIR, { withFileTypes: true });
+    const dirs = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const full = path.join(DEMO_EXPORTS_DIR, entry.name);
+      if (isProtected(full)) continue;
+      try {
+        const stat = await fsp.lstat(full);
+        if (stat.isDirectory() && !isLinkLikeStat(stat)) dirs.push({ full, mtime: stat.mtimeMs });
+      } catch { /* skip entries that disappeared */ }
+    }
+    dirs.sort((a, b) => b.mtime - a.mtime);
+    for (const extra of dirs.slice(keep)) await fsp.rm(extra.full, { recursive: true, force: true }).catch(() => {});
+  } catch { /* cleanup is best effort */ }
 }
 
 async function uniqueDirectory(baseDir, baseName, timestampStyle = false) {
@@ -332,6 +488,7 @@ app.post('/api/catalog/roots', asyncRoute(async (req, res) => {
   const rawList = Array.isArray(body.paths) ? body.paths : Array.isArray(body.roots) ? body.roots.map((root) => (typeof root === 'string' ? root : root?.path)) : body.path !== undefined ? [body.path] : [];
   const rawPaths = rawList.filter((value) => typeof value === 'string').map((value) => value.trim()).filter(Boolean);
   if (!rawPaths.length) throw httpError(400, 'Enter the path of the folder that holds the music.');
+  if (rawPaths.length > 12) throw httpError(400, 'Choose 12 folders or fewer.');
   const added = [];
   for (const raw of rawPaths) {
     const canonical = await validateMusicRoot(expandPath(raw), { stateDir: STATE_DIR });
@@ -377,7 +534,7 @@ app.post('/api/catalog/open', asyncRoute(async (req, res) => {
   res.json({ scanId: record.id, result: record.result, initialAudioState: record.audioState, initialChoices: record.choices });
 }));
 
-app.post('/api/scan', asyncRoute(async (req, res) => {
+app.post('/api/scan', demoScanLimit, asyncRoute(async (req, res) => {
   await catalogReady;
   catalogOpen = true;
   assertNoActiveScan();
@@ -566,8 +723,8 @@ app.get('/api/scans/:id/audio/:trackId', asyncRoute(async (req, res) => {
   } catch {
     throw httpError(403, 'That file is outside the scanned folder.');
   }
-  const stat = await fsp.stat(filePath).catch(() => null);
-  if (!stat || !stat.isFile()) throw httpError(404, 'The audio file could not be found.');
+  const stat = await lstatOrNull(filePath);
+  if (!stat || isLinkLikeStat(stat) || !stat.isFile()) throw httpError(404, 'The audio file could not be found.');
   {
     const total = stat.size;
     const type = mimeForExt(extOf(track.filename));
@@ -617,8 +774,8 @@ app.get('/api/scans/:id/covers/:key', (req, res, next) => {
   const key = req.params.key;
   if (!/^c[a-f0-9]{16}$/.test(key)) return next(httpError(404, 'Cover not found.'));
   const cover = scan.covers.get(key);
-  if (!cover) return next(httpError(404, 'Cover not found.'));
-  res.setHeader('Content-Type', cover.format || 'image/jpeg');
+  if (!cover || !COVER_MIME_TYPES.has(cover.format)) return next(httpError(404, 'Cover not found.'));
+  res.setHeader('Content-Type', cover.format);
   res.setHeader('Cache-Control', 'private, max-age=3600');
   res.send(Buffer.from(cover.data));
 });
@@ -667,7 +824,7 @@ app.get('/api/lookup', asyncRoute(async (req, res) => {
   res.json(result);
 }));
 
-app.post('/api/scans/:id/export', asyncRoute(async (req, res) => {
+app.post('/api/scans/:id/export', demoJobLimit, asyncRoute(async (req, res) => {
   const scan = scans.get(req.params.id);
   if (!scan || scan.status !== 'ready') throw httpError(404, 'That scan is no longer available. Scan the folder again.');
   const body = req.body || {};
@@ -678,6 +835,7 @@ app.post('/api/scans/:id/export', asyncRoute(async (req, res) => {
 
   let outputDir;
   if (DEMO_ONLY) {
+    await pruneDemoExports();
     outputDir = await uniqueDirectory(DEMO_EXPORTS_DIR, 'clean-copy', true);
   } else if (typeof body.outputDir === 'string' && body.outputDir.trim()) {
     outputDir = expandPath(body.outputDir);
@@ -697,6 +855,7 @@ app.post('/api/scans/:id/export', asyncRoute(async (req, res) => {
     if (error.code !== 'ENOENT') throw httpError(400, `The output folder cannot be used: ${error.message}`);
   }
 
+  assertJobCapacity(exportJobs);
   const jobId = randomUUID();
   const job = {
     id: jobId,
@@ -709,10 +868,7 @@ app.post('/api/scans/:id/export', asyncRoute(async (req, res) => {
     createdAt: Date.now(),
   };
   exportJobs.set(jobId, job);
-  while (exportJobs.size > MAX_JOBS) {
-    const oldestRunningOrDone = [...exportJobs.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
-    exportJobs.delete(oldestRunningOrDone.id);
-  }
+  trimJobs(exportJobs);
 
   setImmediate(async () => {
     try {
@@ -759,6 +915,8 @@ app.post('/api/scans/:id/export', asyncRoute(async (req, res) => {
       job.status = 'error';
       job.error = error?.message || 'The export failed.';
       try { logEvent('export', 'Clean copy failed', job.error); } catch { /* ignore */ }
+    } finally {
+      if (DEMO_ONLY) await pruneDemoExports().catch(() => {});
     }
   });
 
@@ -774,7 +932,7 @@ app.get('/api/export-jobs/:jobId', (req, res, next) => {
 });
 
 // ---------- Waveforms: exact decoded-audio comparison ----------
-app.post('/api/scans/:id/audio/analyze', asyncRoute(async (req, res) => {
+app.post('/api/scans/:id/audio/analyze', demoJobLimit, asyncRoute(async (req, res) => {
   const scan = scans.get(req.params.id);
   if (!scan || scan.status !== 'ready') throw httpError(404, 'That scan is no longer available. Scan the folder again.');
   if (!findFfmpeg()) throw httpError(400, 'FFmpeg is not available, so audio cannot be decoded for comparison.');
@@ -791,6 +949,7 @@ app.post('/api/scans/:id/audio/analyze', asyncRoute(async (req, res) => {
   if ([...audioJobs.values()].some((item) => item.scanId === scan.id && item.status === 'running')) {
     throw httpError(409, 'An audio check is already running for this folder.');
   }
+  assertJobCapacity(audioJobs);
   const jobId = randomUUID();
   const job = {
     id: jobId,
@@ -802,10 +961,7 @@ app.post('/api/scans/:id/audio/analyze', asyncRoute(async (req, res) => {
     createdAt: Date.now(),
   };
   audioJobs.set(jobId, job);
-  while (audioJobs.size > MAX_JOBS) {
-    const oldest = [...audioJobs.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
-    audioJobs.delete(oldest.id);
-  }
+  trimJobs(audioJobs);
   setImmediate(async () => {
     try {
       const result = await analyzeTrackAudio(scan.result, trackIds, {
@@ -841,7 +997,7 @@ app.get('/api/audio-jobs/:jobId', (req, res, next) => {
 });
 
 // ---------- Convert: format changes, including DRM-free M4P ----------
-app.post('/api/scans/:id/convert', asyncRoute(async (req, res) => {
+app.post('/api/scans/:id/convert', demoJobLimit, asyncRoute(async (req, res) => {
   const scan = scans.get(req.params.id);
   if (!scan || scan.status !== 'ready') throw httpError(404, 'That scan is no longer available. Scan the folder again.');
   if (!findFfmpeg()) throw httpError(400, 'FFmpeg is not available, so files cannot be converted.');
@@ -861,9 +1017,11 @@ app.post('/api/scans/:id/convert', asyncRoute(async (req, res) => {
   if ([...convertJobs.values()].some((item) => item.scanId === scan.id && item.status === 'running')) {
     throw httpError(409, 'A conversion is already running for this folder.');
   }
+  assertJobCapacity(convertJobs);
 
   let outputDir;
   if (DEMO_ONLY) {
+    await pruneDemoExports();
     outputDir = await uniqueDirectory(DEMO_EXPORTS_DIR, 'converted', true);
   } else if (typeof body.outputDir === 'string' && body.outputDir.trim()) {
     outputDir = expandPath(body.outputDir);
@@ -892,10 +1050,7 @@ app.post('/api/scans/:id/convert', asyncRoute(async (req, res) => {
     createdAt: Date.now(),
   };
   convertJobs.set(jobId, job);
-  while (convertJobs.size > MAX_JOBS) {
-    const oldest = [...convertJobs.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
-    convertJobs.delete(oldest.id);
-  }
+  trimJobs(convertJobs);
 
   setImmediate(async () => {
     try {
@@ -941,6 +1096,8 @@ app.post('/api/scans/:id/convert', asyncRoute(async (req, res) => {
       job.status = 'error';
       job.error = error?.message || 'The conversion failed.';
       try { logEvent('convert', 'Conversion failed', job.error); } catch { /* ignore */ }
+    } finally {
+      if (DEMO_ONLY) await pruneDemoExports().catch(() => {});
     }
   });
 
@@ -984,8 +1141,8 @@ app.post('/api/open-folder', asyncRoute(async (req, res) => {
   const fromHistory = listHistory().runs.some((run) => run.outputDir === target || run.recoveredTo === target);
   if (!recentExportDirs.has(target) && !fromHistory) throw httpError(403, 'That folder was not created by Muzer.');
   try {
-    const stat = await fsp.stat(target);
-    if (!stat.isDirectory()) throw new Error('not a directory');
+    const stat = await lstatOrNull(target);
+    if (!stat || isLinkLikeStat(stat) || !stat.isDirectory()) throw new Error('not a directory');
   } catch {
     throw httpError(404, 'That folder no longer exists.');
   }
@@ -1099,12 +1256,14 @@ if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
   });
 }
 
-// Error handler.
+// Error handler. Do not expose raw filesystem or internal errors to clients.
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const status = Number(error.status) || (error.type === 'entity.too.large' ? 413 : 500);
   let message = error.message || 'Something went wrong.';
   if (error.type === 'entity.parse.failed') message = 'The request could not be read.';
+  else if (error.type === 'entity.too.large') message = 'The request is too large.';
+  else if (status >= 500 && error.expose !== true) message = 'Something went wrong inside Muzer. Check the terminal log for details.';
   if (status >= 500) console.error('[Muzer]', error);
   res.status(status).json({ error: message });
 });

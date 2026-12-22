@@ -46,6 +46,7 @@ const CD_NAME_RE = /(?:^|[^A-Za-z0-9])(cds?|cd\d+|compact\s*discs?|disc\s*(?:rip
 const VINYL_NAME_RE = /(?:^|[^A-Za-z0-9])(vinyls?|lps?|rpm|needle\s*drops?|turntables?|phonographs?|gramophones?|shellac|records?\s*(?:rip|player|capture|side|\d)|vinyl\s*(?:rip))(?=$|[^A-Za-z])/i;
 const MEDIA_REASON_LABEL = { tape: 'Tape name', cd: 'CD name', vinyl: 'Vinyl or record name' };
 const READ_RETRY_DELAY_MS = 150;
+const MAX_COVER_BYTES = 6 * 1024 * 1024;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -102,19 +103,19 @@ function toInt(value) {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
 }
 
-function normalizePictureFormat(format, data) {
-  if (Buffer.isBuffer(data) || data instanceof Uint8Array) {
-    if (data[0] === 0xff && data[1] === 0xd8) return 'image/jpeg';
-    if (data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return 'image/png';
-    if (data[0] === 0x47 && data[1] === 0x49 && data[2] === 0x46) return 'image/gif';
+export function normalizePictureFormat(format, data) {
+  if (data && (Buffer.isBuffer(data) || data instanceof Uint8Array)) {
+    if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg';
+    if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return 'image/png';
+    if (data.length >= 6 && data[0] === 0x47 && data[1] === 0x49 && data[2] === 0x46) return 'image/gif';
+    if (data.length >= 12 && data[0] === 0x52 && data[1] === 0x49 && data[2] === 0x46 && data[3] === 0x46 && data[8] === 0x57 && data[9] === 0x45 && data[10] === 0x42 && data[11] === 0x50) return 'image/webp';
   }
   const f = cleanText(format).toLowerCase();
-  if (f === 'jpg' || f === 'jpeg' || f === 'image/jpg') return 'image/jpeg';
-  if (f === 'png') return 'image/png';
-  if (f === 'webp') return 'image/webp';
-  if (f === 'gif') return 'image/gif';
-  if (f.startsWith('image/')) return f;
-  return 'image/jpeg';
+  if (f === 'jpg' || f === 'jpeg' || f === 'image/jpg' || f === 'image/jpeg') return 'image/jpeg';
+  if (f === 'png' || f === 'image/png') return 'image/png';
+  if (f === 'webp' || f === 'image/webp') return 'image/webp';
+  if (f === 'gif' || f === 'image/gif') return 'image/gif';
+  return null;
 }
 
 function extractTags(common) {
@@ -233,9 +234,13 @@ function buildInspection({ parsed, parseError, protection, ext, hash }) {
       const pic = common.picture.find((item) => item && item.data && item.data.length) || common.picture[0];
       if (pic && pic.data && pic.data.length) {
         const data = Buffer.isBuffer(pic.data) ? pic.data : Buffer.from(pic.data);
-        const formatMime = normalizePictureFormat(pic.format, data);
-        const key = `c${createHash('sha1').update(data).digest('hex').slice(0, 16)}`;
-        cover = { key, format: formatMime, data };
+        if (data.length <= MAX_COVER_BYTES) {
+          const formatMime = normalizePictureFormat(pic.format, data);
+          if (formatMime) {
+            const key = `c${createHash('sha1').update(data).digest('hex').slice(0, 16)}`;
+            cover = { key, format: formatMime, data };
+          }
+        }
       }
     }
   }
@@ -262,7 +267,13 @@ export async function inspectAudioFile(filePath, ext, { duringRead = null, retry
     let handle;
     let changed = false;
     try {
-      handle = await fsp.open(filePath, 'r');
+      const noFollow = process.platform === 'win32' ? 0 : (fs.constants.O_NOFOLLOW || 0);
+      try {
+        handle = await fsp.open(filePath, fs.constants.O_RDONLY | noFollow);
+      } catch (error) {
+        if (error.code === 'ELOOP' || error.code === 'EMLINK') throw new Error('Linked item refused.');
+        throw error;
+      }
       const before = await handle.stat();
       const hash = await sha256Handle(handle);
       let parsed = null;

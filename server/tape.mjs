@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { FFMPEG_INPUT_GUARDS } from './ffmpeg-safety.mjs';
 
 let optionalRequire = null;
 try {
@@ -17,12 +18,15 @@ try {
 export const SAMPLE_RATE = 8000;
 export const FRAME_SAMPLES = 160; // 20 ms at 8 kHz
 export const FRAME_SEC = FRAME_SAMPLES / SAMPLE_RATE;
+const MAX_TAPE_SECONDS = 4 * 60 * 60;
+const MAX_TAPE_SAMPLES = MAX_TAPE_SECONDS * SAMPLE_RATE;
 export const TAPE_DEFAULTS = Object.freeze({ sensitivity: 3, minGap: 1.2, minTrack: 6, padSec: 0.18 });
 const SENSITIVITY_FACTORS = { 1: 0.025, 2: 0.05, 3: 0.1, 4: 0.17, 5: 0.26 };
 
 export function tapeHttpError(status, message) {
   const error = new Error(message);
   error.status = status;
+  error.expose = true;
   return error;
 }
 
@@ -121,6 +125,7 @@ export async function decodeTape(filePath) {
     '-hide_banner',
     '-loglevel',
     'error',
+    ...FFMPEG_INPUT_GUARDS,
     '-i',
     filePath,
     '-vn',
@@ -164,6 +169,13 @@ export async function decodeTape(filePath) {
     };
 
     const consume = (buffer) => {
+      if (totalSamples >= MAX_TAPE_SAMPLES) {
+        if (!settled) {
+          try { child.kill('SIGKILL'); } catch { /* already gone */ }
+          finish(reject, tapeHttpError(413, 'That recording is too long for tape analysis (limit 4 hours).'));
+        }
+        return buffer.length;
+      }
       const usable = buffer.length - (buffer.length % 2);
       if (usable <= 0) return 0;
       for (let offset = 0; offset < usable; offset += 2) {
@@ -372,6 +384,7 @@ export async function encodeTapeSegment({ sourcePath, start, end, destPath, clea
     start.toFixed(3),
     '-t',
     duration.toFixed(3),
+    ...FFMPEG_INPUT_GUARDS,
     '-i',
     sourcePath,
     '-vn',

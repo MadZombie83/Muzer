@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { requireFfmpeg } from './tape.mjs';
+import { FFMPEG_FORMAT_WHITELIST } from './ffmpeg-safety.mjs';
 import { checkM4pProtection } from './convert.mjs';
 import { validateTrackSource, trackAbsolutePath } from './safety.mjs';
 import {
@@ -26,7 +27,6 @@ import {
 const MAX_PEAKS = 1024;
 const BLOCK_FRAMES = 32;
 const WAVE_ALGORITHM_VERSION = 'f64le-v2';
-const FORMAT_WHITELIST = 'wav,flac,mp3,ogg,aac,asf,aiff,mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,caf,wv,ape,mpc,dsf,w64';
 
 let cachedDecoderMethod = '';
 let cachedFfmpegPath = '';
@@ -81,7 +81,7 @@ export function decodeForMatch(filePath) {
     '-v', 'error',
     '-xerror',
     '-protocol_whitelist', 'file',
-    '-format_whitelist', FORMAT_WHITELIST,
+    '-format_whitelist', FFMPEG_FORMAT_WHITELIST,
     '-i', filePath,
     '-map', '0:a:0',
     '-vn', '-sn', '-dn',

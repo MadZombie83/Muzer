@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 // Only loaded for the desktop utility process or explicit native tests.
 // Use SQLite's page cache rather than serializing the whole catalog per checkpoint.
+function setPrivateMode(file) {
+  if (process.platform === 'win32') return;
+  try { fs.chmodSync(file, 0o600); } catch { /* best effort */ }
+}
+
 export function openNative(file) {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
   let sqlite = new DatabaseSync(file);
@@ -16,6 +21,9 @@ export function openNative(file) {
     sqlite = new DatabaseSync(file);
   }
   sqlite.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-32768; PRAGMA foreign_keys=ON;');
+  setPrivateMode(file);
+  setPrivateMode(file + '-wal');
+  setPrivateMode(file + '-shm');
   const cache = new Map();
   function statement(sql) {
     if (!cache.has(sql)) {

@@ -250,7 +250,7 @@ export default function TrackDrawer({ scanId, track, state, hasNextAttention, on
             <div className="drawer-hero__info">
               <h3>{titleForHeader}</h3>
               <p>{artistForHeader || 'Artist not set yet'}</p>
-              <AudioPlayer src={`/api/scans/${encodeURIComponent(scanId)}/audio/${track.id}`} label={titleForHeader} />
+              <AudioPlayer src={`/api/scans/${encodeURIComponent(scanId)}/audio/${encodeURIComponent(track.id)}`} label={titleForHeader} />
               <div className="drawer-hero__file">
                 {track.format} · {formatBitrate(track.bitrate)} · {formatDuration(track.duration)}
                 {track.lossless && ' · Lossless'}

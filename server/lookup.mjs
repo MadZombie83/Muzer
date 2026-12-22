@@ -7,8 +7,10 @@ const ITUNES_MIN_INTERVAL_MS = 380;
 const ITUNES_BLOCK_MS = 2 * 60 * 1000;
 const USER_AGENT = 'Muzer/2.0 (local music library organizer)';
 
+const MAX_PENDING_LOOKUPS = 12;
 const rawSearchCache = new Map();
 const lookupCache = new Map();
+let pendingLookups = 0;
 let itunesLastCall = 0;
 let itunesBlockedUntil = 0;
 let itunesGate = Promise.resolve();
@@ -24,6 +26,29 @@ export function isAllowedImageUrl(value) {
   } catch {
     return false;
   }
+}
+
+const ALLOWED_LINK_HOSTS = ['music.apple.com', 'itunes.apple.com', 'deezer.com'];
+
+export function isAllowedCatalogLink(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:') return false;
+    const host = url.hostname.toLowerCase();
+    return ALLOWED_LINK_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+  } catch {
+    return false;
+  }
+}
+
+export function cleanCoverUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const upgraded = upgradeArtwork(value.trim());
+  return upgraded && isAllowedImageUrl(upgraded) ? upgraded : null;
+}
+
+export function cleanCatalogLink(value) {
+  return typeof value === 'string' && isAllowedCatalogLink(value) ? value : null;
 }
 
 function clean(value) {
@@ -50,6 +75,7 @@ async function fetchJson(url, timeoutMs = 8000) {
   const response = await fetch(url, {
     headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(timeoutMs),
+    redirect: 'error',
   });
   if (!response.ok) {
     const error = new Error(`Catalog returned HTTP ${response.status}`);
@@ -129,8 +155,8 @@ async function searchItunes(term) {
         discNumber: Number.isFinite(Number(r.discNumber)) && Number(r.discNumber) > 0 ? Number(r.discNumber) : null,
         discTotal: Number.isFinite(Number(r.discCount)) && Number(r.discCount) > 0 ? Number(r.discCount) : null,
         durationSec: Number.isFinite(Number(r.trackTimeMillis)) ? Math.round(Number(r.trackTimeMillis) / 100) / 10 : null,
-        coverUrl: upgradeArtwork(r.artworkUrl100 || r.artworkUrl60 || r.artworkUrl30 || null),
-        link: r.trackViewUrl || null,
+        coverUrl: cleanCoverUrl(r.artworkUrl100 || r.artworkUrl60 || r.artworkUrl30 || null),
+        link: cleanCatalogLink(r.trackViewUrl),
       };
     });
   setRawCache(cacheKey, mapped);
@@ -163,8 +189,8 @@ async function searchDeezer(term) {
       discNumber: null,
       discTotal: null,
       durationSec: Number.isFinite(Number(r.duration)) ? Number(r.duration) : null,
-      coverUrl: r.album?.cover_big || r.album?.cover_medium || r.album?.cover_xl || null,
-      link: r.link || null,
+      coverUrl: cleanCoverUrl(r.album?.cover_big || r.album?.cover_medium || r.album?.cover_xl || null),
+      link: cleanCatalogLink(r.link),
     }));
   setRawCache(cacheKey, mapped);
   return mapped;
@@ -267,7 +293,18 @@ export async function lookupTracks({ q = '', title = '', artist = '', album = ''
   const cached = lookupCache.get(cacheKey);
   if (cached && Date.now() <= cached.expires) return cached.value;
 
-  const { results, provider } = await searchRaw(term);
+  if (pendingLookups >= MAX_PENDING_LOOKUPS) {
+    const busy = new Error('Online lookup is busy. Try again in a moment.');
+    busy.status = 429;
+    throw busy;
+  }
+  pendingLookups++;
+  let results, provider;
+  try {
+    ({ results, provider } = await searchRaw(term));
+  } finally {
+    pendingLookups--;
+  }
   let output;
   if (isRelevance) {
     output = results.slice(0, 8).map((item) => ({ ...item, score: 0, confidence: 'relevance' }));

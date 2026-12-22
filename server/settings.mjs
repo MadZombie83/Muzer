@@ -1,6 +1,7 @@
 // Persistent app settings, kept beside the catalog and history in the state folder.
 import fs from 'node:fs';
 import path from 'node:path';
+import { ensurePrivateDirSync, atomicWritePrivateFileSync } from './safety.mjs';
 
 let SETTINGS_FILE = '';
 let loaded = false;
@@ -16,7 +17,7 @@ export function configureSettings({ stateDir }) {
 }
 
 function ensureDir() {
-  fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
+  ensurePrivateDirSync(path.dirname(SETTINGS_FILE));
 }
 
 function ensureLoaded() {
@@ -33,9 +34,7 @@ function ensureLoaded() {
 
 function persist() {
   ensureDir();
-  const tmp = `${SETTINGS_FILE}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  fs.writeFileSync(tmp, JSON.stringify(settings, null, 2));
-  fs.renameSync(tmp, SETTINGS_FILE);
+  atomicWritePrivateFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
 }
 
 export function getSettings() {

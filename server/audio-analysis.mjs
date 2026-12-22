@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { parseFile } from 'music-metadata';
 import { findFfmpeg } from './tape.mjs';
+import { FFMPEG_FORMAT_WHITELIST } from './ffmpeg-safety.mjs';
 import { isLinkLikeStat, lstatOrNull } from './safety.mjs';
 
 export const ANALYSIS_VERSION = 'studio-analysis-v1';
@@ -23,6 +24,7 @@ const ANALYSIS_TIMEOUT_MS = 240000;
 function analysisError(status, message) {
   const error = new Error(message);
   error.status = status;
+  error.expose = true;
   return error;
 }
 
@@ -211,6 +213,7 @@ export async function analyzeAudio(filePath) {
     '-loglevel', 'info',
     '-nostats',
     '-protocol_whitelist', 'file',
+    '-format_whitelist', FFMPEG_FORMAT_WHITELIST,
     '-i', sourcePath,
     '-map', '0:a:0',
     '-vn', '-sn', '-dn',
@@ -539,6 +542,8 @@ export async function detectSilenceBoundaries(filePath, options = {}) {
     '-hide_banner',
     '-loglevel', 'info',
     '-nostats',
+    '-protocol_whitelist', 'file',
+    '-format_whitelist', FFMPEG_FORMAT_WHITELIST,
     '-i', sourcePath,
     '-map', '0:a:0',
     '-vn', '-sn', '-dn',

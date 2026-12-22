@@ -54,13 +54,22 @@ function start() {
     }
   });
 }
+function parseUrl(value) {
+  try { return new URL(value); } catch { return null; }
+}
+
+function isRepoUrl(target) {
+  return Boolean(target && target.origin === 'https://github.com' && /^\/MadZombie83\/Muzer(?:[/?#]|$)/.test(target.pathname + target.search + target.hash));
+}
+
 function openWindow(port) {
   origin = 'http://127.0.0.1:' + port;
   const ses = session.fromPartition('muzer');
   ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
   ses.webRequest.onBeforeSendHeaders((details, cb) => {
-    if (new URL(details.url).origin === origin) details.requestHeaders['X-Muzer-Session'] = token;
+    const target = parseUrl(details.url);
+    if (target && target.origin === origin) details.requestHeaders['X-Muzer-Session'] = token;
     cb({ requestHeaders: details.requestHeaders });
   });
   win = new BrowserWindow({
@@ -71,21 +80,29 @@ function openWindow(port) {
       preload: path.join(__dirname, 'preload.cjs') },
   });
   win.removeMenu();
-  win.webContents.on('will-navigate', (event, url) => {
-    if (new URL(url).origin !== origin) event.preventDefault();
-  });
+  const guardNavigation = (event, url) => {
+    const target = parseUrl(url);
+    if (!target || target.origin !== origin) event.preventDefault();
+  };
+  win.webContents.on('will-navigate', guardNavigation);
+  win.webContents.on('will-redirect', guardNavigation);
   win.webContents.setWindowOpenHandler(({url}) => {
-    const target = new URL(url);
-    if (target.origin === 'https://github.com' && target.pathname.startsWith('/MadZombie83/Muzer')) shell.openExternal(url);
+    const target = parseUrl(url);
+    if (!target) return { action: 'deny' };
+    if (isRepoUrl(target)) shell.openExternal(target.href);
     if (target.origin === origin && target.pathname.startsWith('/legal-files/')) {
-      const viewer = new BrowserWindow({ parent: win, webPreferences: { session: ses, sandbox: true, nodeIntegration: false } });
+      const viewer = new BrowserWindow({ parent: win, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false } });
       viewer.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      viewer.loadURL(url);
+      viewer.webContents.on('will-navigate', guardNavigation);
+      viewer.webContents.on('will-redirect', guardNavigation);
+      viewer.loadURL(target.href);
     }
     return { action: 'deny' };
   });
   ipcMain.handle('muzer:folder', async (event, purpose) => {
-    if (event.senderFrame !== win.webContents.mainFrame || new URL(event.senderFrame.url).origin !== origin || demo) throw Error('Folder access unavailable');
+    if (!win || event.senderFrame !== win.webContents.mainFrame || demo || !event.senderFrame) throw Error('Folder access unavailable');
+    const sender = parseUrl(event.senderFrame.url);
+    if (!sender || sender.origin !== origin) throw Error('Folder access unavailable');
     const title = { music: 'Choose music folder', output: 'Choose destination', recovery: 'Choose recovery folder' }[purpose];
     if (typeof title !== 'string') throw Error('Invalid folder selection');
     const result = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] });

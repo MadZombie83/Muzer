@@ -137,7 +137,7 @@ export function coverUrlFor(scanId: string, track: Track, cover: CoverEdit): str
   if (cover.kind === 'url') return cover.url;
   if (cover.kind === 'data') return cover.dataUrl;
   if (cover.kind === 'none') return null;
-  return track.coverKey ? `/api/scans/${encodeURIComponent(scanId)}/covers/${track.coverKey}` : null;
+  return track.coverKey ? `/api/scans/${encodeURIComponent(scanId)}/covers/${encodeURIComponent(track.coverKey)}` : null;
 }
 
 export function getTrackState(scanId: string, track: Track, edit?: TrackEdit): TrackState {

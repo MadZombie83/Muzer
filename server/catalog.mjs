@@ -9,6 +9,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import initSqlJs from 'sql.js';
+import { ensurePrivateDirSync } from './safety.mjs';
 
 const MODULE_DIR = (() => {
   try {
@@ -166,8 +167,8 @@ function persistNow() {
   const bytes = Buffer.from(db.export());
   const tmp = `${DB_PATH}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   try {
-    fs.mkdirSync(DB_DIR, { recursive: true });
-    const fd = fs.openSync(tmp, 'w', 0o600);
+    ensurePrivateDirSync(DB_DIR);
+    const fd = fs.openSync(tmp, 'wx', 0o600);
     try {
       fs.writeFileSync(fd, bytes);
       fs.fsyncSync(fd);
@@ -175,6 +176,9 @@ function persistNow() {
       fs.closeSync(fd);
     }
     fs.renameSync(tmp, DB_PATH);
+    if (process.platform !== 'win32') {
+      try { fs.chmodSync(DB_PATH, 0o600); } catch { /* best effort */ }
+    }
   } catch (error) {
     try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
     throw error;
@@ -195,7 +199,10 @@ export async function configureCatalog({ stateDir }) {
   loadedStateDir = resolved;
   DB_DIR = resolved;
   DB_PATH = path.join(resolved, 'catalog.sqlite3');
-  await fsp.mkdir(resolved, { recursive: true });
+  await fsp.mkdir(resolved, { recursive: true, mode: 0o700 });
+  if (process.platform !== 'win32') {
+    try { await fsp.chmod(resolved, 0o700); } catch { /* best effort */ }
+  }
   if (process.env.MUZER_NATIVE_DB === '1') {
     db = openNative(DB_PATH);
   } else {
@@ -216,6 +223,9 @@ export async function configureCatalog({ stateDir }) {
         db = null;
         const aside = `${DB_PATH}.corrupt-${Date.now()}`;
         try { await fsp.rename(DB_PATH, aside); } catch { /* ignore */ }
+        if (process.platform !== 'win32') {
+          try { await fsp.chmod(aside, 0o600); } catch { /* best effort */ }
+        }
       }
     }
     if (!db) db = new sql.Database();

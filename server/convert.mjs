@@ -6,7 +6,8 @@ import { spawn } from 'node:child_process';
 import { parseFile } from 'music-metadata';
 import { cleanText, titleProblem } from './metadata.mjs';
 import { requireFfmpeg } from './tape.mjs';
-import { normalizeMetadata, writeTags, sanitizeSegment, titleFallback, extensionOf } from './exporter.mjs';
+import { normalizeMetadata, writeTags, sanitizeSegment, titleFallback, extensionOf, csvCell } from './exporter.mjs';
+import { FFMPEG_INPUT_GUARDS } from './ffmpeg-safety.mjs';
 import { getStateDir } from './history.mjs';
 import {
   validateDestination,
@@ -16,6 +17,7 @@ import {
   partialPathFor,
   publishVerifiedFile,
   verifyWrittenFile,
+  writePublishedTextFile,
   checkFreeSpace,
   hashFile,
   lstatOrNull,
@@ -146,29 +148,39 @@ function runFfmpeg(args, timeoutMs = 600000) {
     }
     let stderr = '';
     let settled = false;
-    const timer = setTimeout(() => {
+    let timedOut = false;
+    let fallbackTimer = null;
+    const rejectOnce = (error) => {
       if (settled) return;
       settled = true;
-      try { child.kill(); } catch { /* already gone */ }
-      reject(new Error('Conversion took too long.'));
+      clearTimeout(timer);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      reject(error);
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      timedOut = true;
+      try { child.kill('SIGKILL'); } catch { /* already gone */ }
+      fallbackTimer = setTimeout(() => rejectOnce(new Error('Conversion took too long.')), 2000);
+      if (typeof fallbackTimer.unref === 'function') fallbackTimer.unref();
     }, timeoutMs);
     child.stderr.on('data', (chunk) => {
       if (stderr.length < 8000) stderr += chunk.toString();
     });
     child.on('error', (error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(new Error(`FFmpeg could not start: ${error.message}`));
+      rejectOnce(new Error(`FFmpeg could not start: ${error.message}`));
     });
     child.on('close', (code) => {
+      if (timedOut) return rejectOnce(new Error('Conversion took too long.'));
       if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (code === 0) return resolve();
+      if (code === 0) {
+        settled = true;
+        clearTimeout(timer);
+        return resolve();
+      }
       const lines = stderr.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
       const message = lines.find((line) => !/^ffmpeg version/i.test(line)) || `FFmpeg stopped with code ${code}.`;
-      reject(new Error(message.slice(0, 300)));
+      rejectOnce(new Error(message.slice(0, 300)));
     });
   });
 }
@@ -215,11 +227,6 @@ function buildConvertDestination({ track, meta, ext, outputDir, usedPaths }) {
   return candidate;
 }
 
-function csvCell(value) {
-  const s = value == null ? '' : String(value);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 function formatClock(seconds) {
   const total = Math.max(0, Math.round(Number(seconds) || 0));
   const m = Math.floor(total / 60);
@@ -244,9 +251,9 @@ async function writeConvertReports(outputDir, formatKey, def, items, counts, out
     ].map(csvCell).join(','));
   }
   const reportPath = path.join(outputDir, '_Muzer-convert-report.csv');
-  await fsp.writeFile(reportPath, `\ufeff${lines.join('\r\n')}\r\n`, 'utf8');
+  await writePublishedTextFile(reportPath, `\ufeff${lines.join('\r\n')}\r\n`, { tag: 'convert-report' });
   const manifestPath = path.join(outputDir, '_Muzer-manifest.json');
-  await fsp.writeFile(manifestPath, JSON.stringify({
+  await writePublishedTextFile(manifestPath, JSON.stringify({
     tool: 'Muzer',
     version: '2.0.0',
     kind: 'conversion',
@@ -256,7 +263,7 @@ async function writeConvertReports(outputDir, formatKey, def, items, counts, out
     outputDir: outputDirForManifest,
     counts,
     items,
-  }, null, 2), 'utf8');
+  }, null, 2), { tag: 'convert-manifest' });
   return { reportFile: path.basename(reportPath), manifestFile: path.basename(manifestPath) };
 }
 
@@ -290,7 +297,7 @@ export async function convertTracks({ scan, covers, entries, formatKey, outputDi
   if (existing && existing.length > 0) {
     throw Object.assign(new Error('That folder already has files. Choose a new, empty folder.'), { status: 409 });
   }
-  if (!existing) await fsp.mkdir(resolvedOut, { recursive: true });
+  if (!existing) await fsp.mkdir(resolvedOut, { recursive: true, mode: 0o700 });
   const outStatCheck = await lstatOrNull(resolvedOut);
   if (!outStatCheck || isLinkLikeStat(outStatCheck) || !outStatCheck.isDirectory()) {
     throw Object.assign(new Error('That location is not a normal folder. Choose another path.'), { status: 409 });
@@ -358,7 +365,7 @@ export async function convertTracks({ scan, covers, entries, formatKey, outputDi
 
       await runFfmpeg([
         '-nostdin', '-v', 'error', '-xerror', '-n',
-        '-protocol_whitelist', 'file',
+        ...FFMPEG_INPUT_GUARDS,
         '-i', source,
         '-map', '0:a:0', '-vn',
         '-map_metadata', '0',
@@ -370,7 +377,7 @@ export async function convertTracks({ scan, covers, entries, formatKey, outputDi
       if (!outStat || !outStat.isFile() || outStat.size === 0) throw new Error('The converted file was not written.');
 
       // Decode the new file again to prove that it plays.
-      await runFfmpeg(['-nostdin', '-v', 'error', '-xerror', '-i', tempDest, '-f', 'null', '-']);
+      await runFfmpeg(['-nostdin', '-v', 'error', '-xerror', ...FFMPEG_INPUT_GUARDS, '-i', tempDest, '-f', 'null', '-']);
 
       let outDuration = 0;
       try {

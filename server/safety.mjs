@@ -21,6 +21,7 @@ export function samePath(a, b) {
 export function safetyError(status, message) {
   const error = new Error(message);
   error.status = status;
+  error.expose = true;
   return error;
 }
 
@@ -271,7 +272,67 @@ export function partialPathFor(destination, tag = 'part') {
   const dir = path.dirname(destination);
   const ext = path.extname(destination);
   const stem = path.basename(destination, ext);
-  return path.join(dir, `.muzer-${tag}-${randomUUID().slice(0, 8)}-${stem.slice(0, 24)}${ext}`);
+  return path.join(dir, `.muzer-${tag}-${randomUUID()}-${stem.slice(0, 24)}${ext}`);
+}
+
+/** Create a state directory only readable by the current user. */
+export function ensurePrivateDirSync(directory) {
+  const resolved = path.resolve(directory);
+  fs.mkdirSync(resolved, { recursive: true, mode: 0o700 });
+  if (process.platform !== 'win32') {
+    try { fs.chmodSync(resolved, 0o700); } catch { /* best effort on filesystems without POSIX modes */ }
+  }
+  return resolved;
+}
+
+/** Atomically replace a private state file, refusing links and temporary-name collisions. */
+export function atomicWritePrivateFileSync(filePath, data, { mode = 0o600 } = {}) {
+  const resolved = path.resolve(filePath);
+  ensurePrivateDirSync(path.dirname(resolved));
+  const temp = `${resolved}.tmp-${process.pid}-${Date.now()}-${randomUUID()}`;
+  const noFollow = process.platform === 'win32' ? 0 : (fs.constants.O_NOFOLLOW || 0);
+  const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | noFollow;
+  let fd;
+  try {
+    fd = fs.openSync(temp, flags, mode);
+    fs.writeFileSync(fd, data);
+    try { fs.fsyncSync(fd); } catch { /* not supported on every filesystem */ }
+    fs.closeSync(fd);
+    fd = undefined;
+    fs.renameSync(temp, resolved);
+    if (process.platform !== 'win32') {
+      try { fs.chmodSync(resolved, mode); } catch { /* best effort */ }
+    }
+  } catch (error) {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+    try { fs.rmSync(temp, { force: true }); } catch { /* ignore */ }
+    throw error;
+  }
+}
+
+/** Publish a new text file without overwriting or following links at the destination. */
+export async function writePublishedTextFile(destination, content, { tag = 'notes', mode = 0o600 } = {}) {
+  const dir = path.dirname(destination);
+  await ensureSafeSubdirs(dir, '');
+  const temp = partialPathFor(destination, tag);
+  const noFollow = process.platform === 'win32' ? 0 : (fs.constants.O_NOFOLLOW || 0);
+  const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | noFollow;
+  let handle;
+  try {
+    handle = await fsp.open(temp, flags, mode);
+    await handle.writeFile(content, 'utf8');
+    await handle.sync().catch(() => {});
+    await handle.close();
+    handle = null;
+    await publishVerifiedFile(temp, destination);
+    return await verifyWrittenFile(destination);
+  } catch (error) {
+    if (handle) await handle.close().catch(() => {});
+    await fsp.rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 /**

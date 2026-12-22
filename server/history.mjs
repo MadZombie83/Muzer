@@ -4,7 +4,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import { isInside, isLinkLikeStat } from './safety.mjs';
+import { isInside, isLinkLikeStat, ensurePrivateDirSync, atomicWritePrivateFileSync } from './safety.mjs';
 
 let STATE_DIR = '';
 let loaded = false;
@@ -31,7 +31,7 @@ export function configureHistory({ stateDir }) {
 
 export function getStateDir() {
   if (!STATE_DIR) STATE_DIR = defaultStateDir();
-  fs.mkdirSync(STATE_DIR, { recursive: true });
+  ensurePrivateDirSync(STATE_DIR);
   return STATE_DIR;
 }
 
@@ -55,10 +55,7 @@ function ensureLoaded() {
 }
 
 function persist() {
-  const file = historyPath();
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
-  fs.renameSync(tmp, file);
+  atomicWritePrivateFileSync(historyPath(), JSON.stringify(state, null, 2));
 }
 
 function pushEvent(type, message, detail = '') {
@@ -189,7 +186,7 @@ async function undoRunVerified(runId, { recoveryDir }) {
     if (isLinkLikeStat(existing) || !existing.isDirectory()) throw undoError(400, 'The recovery path is a file, not a folder.');
   } catch (error) {
     if (error.status) throw error;
-    if (error.code === 'ENOENT') await fsp.mkdir(recovery, { recursive: true });
+    if (error.code === 'ENOENT') await fsp.mkdir(recovery, { recursive: true, mode: 0o700 });
     else throw error;
   }
   const recStat = await fsp.lstat(recovery);

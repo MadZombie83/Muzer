@@ -65,11 +65,11 @@ export default function HomeScreen({ health, error, onScan, onDemo, onOpenCatalo
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          const cleaned = parsed.filter((item): item is string => typeof item === 'string');
+          const cleaned = parsed.filter((item): item is string => typeof item === 'string').slice(0, 12).map((item) => item.slice(0, 4096));
           if (cleaned.length) return cleaned;
         }
       }
-      return [localStorage.getItem('muzer:lastPath') || ''];
+      return [(localStorage.getItem('muzer:lastPath') || '').slice(0, 4096)];
     } catch {
       return [''];
     }

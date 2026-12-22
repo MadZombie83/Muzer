@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import http from 'node:http';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -108,6 +109,23 @@ function putJson(base, pathname, body, headers = {}) {
     method: 'PUT',
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
+  });
+}
+
+function rawHttp(port, { method = 'GET', path: requestPath = '/', headers = {}, body = '' } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: requestPath, headers }, (res) => {
+      let text = '';
+      res.on('data', (chunk) => { text += chunk; });
+      res.on('end', () => {
+        let data = {};
+        try { data = JSON.parse(text); } catch { /* not JSON */ }
+        resolve({ status: res.statusCode, headers: res.headers, data, text });
+      });
+    });
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
   });
 }
 
@@ -288,6 +306,44 @@ try {
   );
   console.log('ok  scan retries one unstable read and refuses a file that keeps changing');
 
+  const { csvCell } = await import('../server/exporter.mjs');
+  const { normalizePictureFormat } = await import('../server/scanner.mjs');
+  const { cleanCoverUrl, cleanCatalogLink } = await import('../server/lookup.mjs');
+  const { writePublishedTextFile } = await import('../server/safety.mjs');
+  assert.equal(normalizePictureFormat('image/svg+xml', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')), null, 'SVG cover data must be skipped');
+  assert.equal(normalizePictureFormat('image/jpeg', Buffer.from([0xff, 0xd8, 0xff, 0x00])), 'image/jpeg');
+  assert.equal(normalizePictureFormat('image/png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'image/png');
+  assert.equal(normalizePictureFormat('image/webp', Buffer.from('RIFFxxxxWEBPVP8 ', 'ascii')), 'image/webp');
+  assert.equal(normalizePictureFormat('image/gif', Buffer.from('GIF89a', 'ascii')), 'image/gif');
+  assert.equal(normalizePictureFormat('image/bmp', Buffer.from('BMdata', 'ascii')), null);
+  assert.equal(csvCell('=1+1'), "'=1+1");
+  assert.equal(csvCell(' +SUM(A1:A2)'), "' +SUM(A1:A2)");
+  assert.equal(csvCell('@cmd'), "'@cmd");
+  assert.equal(csvCell('normal'), 'normal');
+  assert.equal(csvCell('a,b'), '"a,b"');
+  assert.equal(cleanCoverUrl('https://is1-ssl.mzstatic.com/image/thumb/x/100x100bb.jpg'), 'https://is1-ssl.mzstatic.com/image/thumb/x/600x600bb.jpg');
+  assert.equal(cleanCoverUrl('https://evil.example/cover.jpg'), null);
+  assert.equal(cleanCoverUrl('http://is1-ssl.mzstatic.com/x.jpg'), null);
+  assert.equal(cleanCatalogLink('https://music.apple.com/us/album/x'), 'https://music.apple.com/us/album/x');
+  assert.equal(cleanCatalogLink('javascript:alert(1)'), null);
+  assert.equal(cleanCatalogLink('https://evil.example/x'), null);
+  console.log('ok  cover formats, catalog URLs and CSV cells reject unsafe values');
+
+  const publishDir = path.join(tmpRoot, 'publish-check');
+  await fsp.mkdir(publishDir, { recursive: true });
+  await writePublishedTextFile(path.join(publishDir, 'report.csv'), 'first');
+  assert.equal(await fsp.readFile(path.join(publishDir, 'report.csv'), 'utf8'), 'first');
+  await assert.rejects(writePublishedTextFile(path.join(publishDir, 'report.csv'), 'second'), /already exists/i, 'did not overwrite');
+  if (process.platform !== 'win32') {
+    const linkPath = path.join(publishDir, 'link.txt');
+    const linkTarget = path.join(publishDir, 'target.txt');
+    await fsp.writeFile(linkTarget, 'safe');
+    await fsp.symlink(linkTarget, linkPath);
+    await assert.rejects(writePublishedTextFile(linkPath, 'changed'), /already exists/i, 'did not follow a link at the destination');
+    assert.equal(await fsp.readFile(linkTarget, 'utf8'), 'safe');
+  }
+  console.log('ok  report-style text files publish atomically without overwrite or link following');
+
   // ---------- Local server: catalog, acoustic recognition, saved choices, safety ----------
   const musicA = path.join(tmpRoot, 'Music');
   await fsp.cp(DEMO_DIR, musicA, { recursive: true });
@@ -298,6 +354,40 @@ try {
   const server1 = startServer(port, stateDir);
   servers.push(server1);
   await waitForServer(base, server1);
+
+  const cspHealth = await fetch(`${base}/api/health`);
+  assert.match(cspHealth.headers.get('content-security-policy') || '', /default-src 'self'.*frame-ancestors 'none'/);
+  assert.equal(cspHealth.headers.get('x-frame-options'), 'DENY');
+  assert.equal(cspHealth.headers.get('x-content-type-options'), 'nosniff');
+  const evilHost = await rawHttp(port, { path: '/api/health', headers: { Host: `evil.example:${port}` } });
+  assert.equal(evilHost.status, 403, 'foreign Host headers must be refused on the local server');
+  const localHost = await rawHttp(port, { path: '/api/health', headers: { Host: `localhost:${port}` } });
+  assert.equal(localHost.status, 200, 'localhost Host headers must be accepted');
+  const evilOrigin = await rawHttp(port, {
+    method: 'PUT', path: '/api/settings',
+    headers: { Host: `127.0.0.1:${port}`, Origin: 'https://evil.example', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scanMusicMuted: true }),
+  });
+  assert.equal(evilOrigin.status, 403, 'foreign Origin headers must be refused for writes');
+  const crossSite = await rawHttp(port, {
+    method: 'PUT', path: '/api/settings',
+    headers: { Host: `127.0.0.1:${port}`, 'Sec-Fetch-Site': 'cross-site', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scanMusicMuted: true }),
+  });
+  assert.equal(crossSite.status, 403, 'cross-site fetch metadata must be refused for writes');
+  const otherLoopback = await rawHttp(port, {
+    method: 'PUT', path: '/api/settings',
+    headers: { Host: `127.0.0.1:${port}`, Origin: 'http://127.0.0.1:5174', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scanMusicMuted: true }),
+  });
+  assert.equal(otherLoopback.status, 403, 'other local web-server ports must not send writes');
+  const devOrigin = await rawHttp(port, {
+    method: 'PUT', path: '/api/settings',
+    headers: { Host: `127.0.0.1:${port}`, Origin: 'http://localhost:5173', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scanMusicMuted: 'bad' }),
+  });
+  assert.equal(devOrigin.status, 400, 'the local Vite dev origin must still be accepted');
+  console.log('ok  local server checks Host/Origin and sets strict security headers');
 
   const health = await api(base, '/api/health');
   assert.equal(health.data.catalog, true);
@@ -946,6 +1036,10 @@ try {
     assert.equal(desktopResult.tracks.length, 27);
     assert.equal(desktopResult.stats.scannedFiles, 27);
 
+    if (process.platform !== 'win32') {
+      assert.equal((await fsp.stat(desktopState)).mode & 0o077, 0, 'the state folder must not be readable by other users');
+      assert.equal((await fsp.stat(path.join(desktopState, 'settings.json'))).mode & 0o077, 0, 'settings.json must be private');
+    }
     const nativeCatalog = path.join(desktopState, 'catalog.sqlite3');
     const header = Buffer.alloc(16);
     const headerHandle = await fsp.open(nativeCatalog, 'r');
@@ -955,6 +1049,9 @@ try {
       await headerHandle.close();
     }
     assert.equal(header.toString('utf8'), 'SQLite format 3\u0000', 'desktop catalog must be a real SQLite file');
+    if (process.platform !== 'win32') {
+      assert.equal((await fsp.stat(nativeCatalog)).mode & 0o077, 0, 'catalog.sqlite3 must be private');
+    }
     const direct = new DatabaseSync(nativeCatalog);
     try {
       assert.equal(String(direct.prepare('PRAGMA journal_mode').get().journal_mode).toLowerCase(), 'wal');

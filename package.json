@@ -18,10 +18,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "concurrently -k -n server,web -c green,cyan \"node --watch server/index.mjs\" \"vite --host 0.0.0.0\"",
+    "dev": "concurrently -k -n server,web -c green,cyan \"node --watch server/index.mjs\" \"vite --host 127.0.0.1\"",
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.mjs",
-    "preview": "vite preview --host 0.0.0.0",
+    "preview": "vite preview --host 127.0.0.1",
     "smoke": "node scripts/smoke.mjs",
     "regression": "node scripts/regression.mjs",
     "studio-test": "node scripts/studio-test.mjs",

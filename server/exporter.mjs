@@ -14,6 +14,7 @@ import {
   partialPathFor,
   publishVerifiedFile,
   verifyWrittenFile,
+  writePublishedTextFile,
   checkFreeSpace,
   hashFile,
   lstatOrNull,
@@ -225,20 +226,55 @@ function sniffImageFormat(buffer, contentType) {
 
 async function fetchCoverFromUrl(url) {
   if (!isAllowedImageUrl(url)) throw new Error('The cover address is not from a supported catalog.');
-  const response = await fetch(url, {
-    headers: { Accept: 'image/jpeg,image/png,image/webp,image/*;q=0.8', 'User-Agent': 'Muzer/2.0 (local music library organizer)' },
-    signal: AbortSignal.timeout(9000),
-    redirect: 'follow',
-  });
-  if (!response.ok) throw new Error(`Cover download failed (HTTP ${response.status}).`);
-  if (response.url && !isAllowedImageUrl(response.url)) throw new Error('The cover download redirected to an unsupported address.');
-  const length = Number(response.headers.get('content-length') || 0);
-  if (length > MAX_COVER_BYTES) throw new Error('The cover image is too large.');
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (!buffer.length || buffer.length > MAX_COVER_BYTES) throw new Error('The cover image is empty or too large.');
-  const format = sniffImageFormat(buffer, response.headers.get('content-type'));
-  if (!format) throw new Error('The cover file is not a JPEG, PNG or WebP image.');
-  return { data: buffer, format };
+  let current = url;
+  for (let redirects = 0; redirects <= 4; redirects++) {
+    if (!isAllowedImageUrl(current)) throw new Error('The cover download redirected to an unsupported address.');
+    const response = await fetch(current, {
+      headers: { Accept: 'image/jpeg,image/png,image/webp,image/*;q=0.8', 'User-Agent': 'Muzer/2.0 (local music library organizer)' },
+      signal: AbortSignal.timeout(9000),
+      redirect: 'manual',
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      await response.body?.cancel().catch(() => {});
+      const location = response.headers.get('location');
+      if (!location || redirects === 4) throw new Error('The cover download redirected too many times.');
+      current = new URL(location, current).toString();
+      continue;
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(`Cover download failed (HTTP ${response.status}).`);
+    }
+    const length = Number(response.headers.get('content-length') || 0);
+    if (length > MAX_COVER_BYTES) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error('The cover image is too large.');
+    }
+    if (!response.body) throw new Error('The cover image is empty or too large.');
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_COVER_BYTES) {
+          await reader.cancel().catch(() => {});
+          throw new Error('The cover image is too large.');
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const buffer = Buffer.concat(chunks, total);
+    if (!buffer.length) throw new Error('The cover image is empty or too large.');
+    const format = sniffImageFormat(buffer, response.headers.get('content-type'));
+    if (!format) throw new Error('The cover file is not a JPEG, PNG or WebP image.');
+    return { data: buffer, format };
+  }
+  throw new Error('The cover download redirected too many times.');
 }
 
 function decodeDataUrl(dataUrl) {
@@ -343,8 +379,10 @@ async function pruneEmptyDirs(outputDir, startDir) {
   }
 }
 
-function csvCell(value) {
-  const s = value == null ? '' : String(value);
+export function csvCell(value) {
+  let s = value == null ? '' : String(value);
+  // Prevent spreadsheet programs from treating a metadata value as a formula.
+  if (/^[\s]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -373,7 +411,7 @@ async function writeReport(outputDir, items) {
     ].map(csvCell).join(','));
   }
   const reportPath = path.join(outputDir, '_Muzer-report.csv');
-  await fsp.writeFile(reportPath, `\ufeff${lines.join('\r\n')}\r\n`, 'utf8');
+  await writePublishedTextFile(reportPath, `\ufeff${lines.join('\r\n')}\r\n`, { tag: 'report' });
   return reportPath;
 }
 
@@ -396,7 +434,7 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
   if (existing && existing.length > 0) {
     throw httpError(409, 'That folder already has files. Choose a new, empty folder.');
   }
-  if (!existing) await fsp.mkdir(resolvedOut, { recursive: true });
+  if (!existing) await fsp.mkdir(resolvedOut, { recursive: true, mode: 0o700 });
   const outStatCheck = await lstatOrNull(resolvedOut);
   if (!outStatCheck || isLinkLikeStat(outStatCheck) || !outStatCheck.isDirectory()) {
     throw httpError(409, 'That location is not a normal folder. Choose another path.');
@@ -596,7 +634,7 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
   let manifestFile = null;
   try {
     const manifestPath = path.join(resolvedOut, '_Muzer-manifest.json');
-    await fsp.writeFile(manifestPath, JSON.stringify({
+    await writePublishedTextFile(manifestPath, JSON.stringify({
       tool: 'Muzer',
       version: '2.0.0',
       kind: 'clean-copy',
@@ -606,7 +644,7 @@ export async function exportLibrary({ scan, covers, outputDir, organize = true, 
       totalBytes: copiedBytes,
       items,
       warnings: allWarnings,
-    }, null, 2), 'utf8');
+    }, null, 2), { tag: 'manifest' });
     manifestFile = path.basename(manifestPath);
   } catch (error) {
     allWarnings.push(`The manifest could not be saved: ${error.message}`);
