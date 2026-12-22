@@ -44,7 +44,7 @@ All tools were installed from `docs/security/tool-versions.lock` with checksum v
 
 Full fields are in `docs/security/findings-register.md`.
 
-- **SEC-MUZ-001 (low, fixed):** `actions/checkout@v4` and `actions/setup-node@v4` in `ci.yml` were mutable tags. Pinned to `11d5960a326750d5838078e36cf38b85af677262` (v4.4.0) and `49933ea5288caeca8642d1e84afbd3f7d6820020` (v4.4.0). Semgrep CE re-run on 2026-12-21 no longer reports the rule. **Cross-agent review of this fix: pending.**
+- **SEC-MUZ-001 (low, fixed):** `actions/checkout@v4` and `actions/setup-node@v4` in `ci.yml` were mutable tags. Pinned to `11d5960a326750d5838078e36cf38b85af677262` (v4.4.0) and `49933ea5288caeca8642d1e84afbd3f7d6820020` (v4.4.0). Semgrep CE re-run on 2026-12-21 no longer reports the rule. **Cross-agent review 2026-12-22: PASS** (both pins are valid full SHAs for the v4.4.0 tags). Note: they differ from the canonical pins in `docs/security/tool-versions.lock`; align later or let Dependabot update them.
 - **SEC-MUZ-002 (false positive):** `server/index.mjs:610` sends a cached cover image Buffer after validating the key with `/^c[a-f0-9]{16}$/` and setting the stored image content type. Not HTML from request input.
 
 ## 5. Exclusions, tool failures and untested areas
