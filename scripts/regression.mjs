@@ -34,7 +34,7 @@ function freePort() {
   });
 }
 
-function startServer(port, stateDir) {
+function startServer(port, stateDir, extraEnv = {}) {
   const child = spawn(process.execPath, ['server/index.mjs'], {
     cwd: ROOT,
     env: {
@@ -44,6 +44,7 @@ function startServer(port, stateDir) {
       HOST: '127.0.0.1',
       PORT: String(port),
       MUZER_STATE_DIR: stateDir,
+      ...extraEnv,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -311,6 +312,8 @@ try {
   const { cleanCoverUrl, cleanCatalogLink } = await import('../server/lookup.mjs');
   const { writePublishedTextFile } = await import('../server/safety.mjs');
   assert.equal(normalizePictureFormat('image/svg+xml', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')), null, 'SVG cover data must be skipped');
+  assert.equal(normalizePictureFormat('image/jpeg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')), null, 'non-image bytes with an image MIME type must be skipped');
+  assert.equal(normalizePictureFormat('image/png', Buffer.from([0xff, 0xd8, 0xff, 0x00])), 'image/jpeg', 'the file signature must decide the cover format');
   assert.equal(normalizePictureFormat('image/jpeg', Buffer.from([0xff, 0xd8, 0xff, 0x00])), 'image/jpeg');
   assert.equal(normalizePictureFormat('image/png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'image/png');
   assert.equal(normalizePictureFormat('image/webp', Buffer.from('RIFFxxxxWEBPVP8 ', 'ascii')), 'image/webp');
@@ -387,6 +390,33 @@ try {
     body: JSON.stringify({ scanMusicMuted: 'bad' }),
   });
   assert.equal(devOrigin.status, 400, 'the local Vite dev origin must still be accepted');
+
+  const lanPort = await freePort();
+  const lanBase = `http://127.0.0.1:${lanPort}`;
+  const lanStateDir = path.join(tmpRoot, 'state-lan');
+  await fsp.mkdir(lanStateDir, { recursive: true });
+  const serverLan = startServer(lanPort, lanStateDir, { HOST: '0.0.0.0', MUZER_ALLOWED_HOSTS: 'allowed.example' });
+  servers.push(serverLan);
+  await waitForServer(lanBase, serverLan);
+  const lanEvilHost = await rawHttp(lanPort, { path: '/api/health', headers: { Host: `evil.example:${lanPort}` } });
+  assert.equal(lanEvilHost.status, 403, 'foreign Host headers must be refused when listening on all interfaces');
+  const lanLocalHost = await rawHttp(lanPort, { path: '/api/health', headers: { Host: `127.0.0.1:${lanPort}` } });
+  assert.equal(lanLocalHost.status, 200, 'loopback Host headers must be accepted when listening on all interfaces');
+  const lanAllowedHost = await rawHttp(lanPort, { path: '/api/health', headers: { Host: `allowed.example:${lanPort}` } });
+  assert.equal(lanAllowedHost.status, 200, 'configured MUZER_ALLOWED_HOSTS names must be accepted');
+  const lanCrossPort = await rawHttp(lanPort, {
+    method: 'PUT', path: '/api/settings',
+    headers: { Host: `allowed.example:${lanPort}`, Origin: 'http://allowed.example:9999', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scanMusicMuted: true }),
+  });
+  assert.equal(lanCrossPort.status, 403, 'other ports on an allowed host must not send writes');
+  const lanSameOrigin = await rawHttp(lanPort, {
+    method: 'PUT', path: '/api/settings',
+    headers: { Host: `allowed.example:${lanPort}`, Origin: `http://allowed.example:${lanPort}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scanMusicMuted: 'bad' }),
+  });
+  assert.equal(lanSameOrigin.status, 400, 'same-origin writes on an allowed host must reach validation');
+  await stopServer(serverLan);
   console.log('ok  local server checks Host/Origin and sets strict security headers');
 
   const health = await api(base, '/api/health');

@@ -136,6 +136,8 @@ async function main() {
   await fsp.mkdir(toolsDir, { recursive: true });
   if (localToolPath) {
     if (!fs.existsSync(toolFile)) throw new Error(`appimagetool not found at ${toolFile}.`);
+    const digest = await sha256File(toolFile);
+    if (digest !== TOOL_SHA256) throw new Error(`appimagetool checksum mismatch: expected ${TOOL_SHA256}, got ${digest}.`);
   } else {
     let verified = false;
     if (fs.existsSync(toolFile)) verified = (await sha256File(toolFile)) === TOOL_SHA256;

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { updateFile } from 'music-metadata';
 import { cleanText, extOf } from './metadata.mjs';
 import { isAllowedImageUrl } from './lookup.mjs';
+import { detectPictureFormat } from './image-safety.mjs';
 import { encodeTapeSegment } from './tape.mjs';
 import { getStateDir } from './history.mjs';
 import {
@@ -213,24 +214,13 @@ function pictureFromBuffer(buffer, format) {
   };
 }
 
-function sniffImageFormat(buffer, contentType) {
-  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
-  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return 'image/png';
-  if (buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
-  const type = String(contentType || '').split(';')[0].trim().toLowerCase();
-  if (type === 'image/jpeg' || type === 'image/jpg') return 'image/jpeg';
-  if (type === 'image/png') return 'image/png';
-  if (type === 'image/webp') return 'image/webp';
-  return null;
-}
-
 async function fetchCoverFromUrl(url) {
   if (!isAllowedImageUrl(url)) throw new Error('The cover address is not from a supported catalog.');
   let current = url;
   for (let redirects = 0; redirects <= 4; redirects++) {
     if (!isAllowedImageUrl(current)) throw new Error('The cover download redirected to an unsupported address.');
     const response = await fetch(current, {
-      headers: { Accept: 'image/jpeg,image/png,image/webp,image/*;q=0.8', 'User-Agent': 'Muzer/2.0 (local music library organizer)' },
+      headers: { Accept: 'image/jpeg,image/png,image/gif,image/webp,image/*;q=0.8', 'User-Agent': 'Muzer/2.0 (local music library organizer)' },
       signal: AbortSignal.timeout(9000),
       redirect: 'manual',
     });
@@ -270,8 +260,8 @@ async function fetchCoverFromUrl(url) {
     }
     const buffer = Buffer.concat(chunks, total);
     if (!buffer.length) throw new Error('The cover image is empty or too large.');
-    const format = sniffImageFormat(buffer, response.headers.get('content-type'));
-    if (!format) throw new Error('The cover file is not a JPEG, PNG or WebP image.');
+    const format = detectPictureFormat(buffer);
+    if (!format) throw new Error('The cover file is not a JPEG, PNG, GIF or WebP image.');
     return { data: buffer, format };
   }
   throw new Error('The cover download redirected too many times.');
@@ -283,7 +273,7 @@ function decodeDataUrl(dataUrl) {
   if (!match) throw new Error('Upload a JPEG or PNG cover image.');
   const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
   if (!buffer.length || buffer.length > MAX_COVER_BYTES) throw new Error('The cover image is empty or too large.');
-  const format = sniffImageFormat(buffer, match[1]);
+  const format = detectPictureFormat(buffer);
   if (!format || !['image/jpeg', 'image/png'].includes(format)) throw new Error('Upload a JPEG or PNG cover image.');
   return { data: buffer, format };
 }

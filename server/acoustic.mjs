@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { requireFfmpeg } from './tape.mjs';
-import { FFMPEG_FORMAT_WHITELIST } from './ffmpeg-safety.mjs';
+import { FFMPEG_INPUT_GUARDS } from './ffmpeg-safety.mjs';
 
 export const ACOUSTIC_VERSION = 'landmark-v1';
 const SR = 11025;
@@ -103,8 +103,7 @@ export function decodeFingerprintPcm(filePath) {
   const ffmpeg = requireFfmpeg();
   const args = [
     '-nostdin', '-v', 'error', '-xerror',
-    '-protocol_whitelist', 'file',
-    '-format_whitelist', FFMPEG_FORMAT_WHITELIST,
+    ...FFMPEG_INPUT_GUARDS,
     '-i', filePath,
     '-map', '0:a:0', '-vn', '-sn', '-dn',
     '-map_metadata', '-1', '-map_chapters', '-1',

@@ -18,6 +18,8 @@ import {
   titleProblem,
 } from './metadata.mjs';
 import { checkM4pProtection } from './convert.mjs';
+import { normalizePictureFormat } from './image-safety.mjs';
+export { normalizePictureFormat };
 import { stampFromStat, normalizeRoots, isLinkLikeStat } from './safety.mjs';
 import {
   saveCatalog,
@@ -101,21 +103,6 @@ function withFreshMediaInfo(data, { filename, localRel, rootName }) {
 function toInt(value) {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
-}
-
-export function normalizePictureFormat(format, data) {
-  if (data && (Buffer.isBuffer(data) || data instanceof Uint8Array)) {
-    if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg';
-    if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return 'image/png';
-    if (data.length >= 6 && data[0] === 0x47 && data[1] === 0x49 && data[2] === 0x46) return 'image/gif';
-    if (data.length >= 12 && data[0] === 0x52 && data[1] === 0x49 && data[2] === 0x46 && data[3] === 0x46 && data[8] === 0x57 && data[9] === 0x45 && data[10] === 0x42 && data[11] === 0x50) return 'image/webp';
-  }
-  const f = cleanText(format).toLowerCase();
-  if (f === 'jpg' || f === 'jpeg' || f === 'image/jpg' || f === 'image/jpeg') return 'image/jpeg';
-  if (f === 'png' || f === 'image/png') return 'image/png';
-  if (f === 'webp' || f === 'image/webp') return 'image/webp';
-  if (f === 'gif' || f === 'image/gif') return 'image/gif';
-  return null;
 }
 
 function extractTags(common) {

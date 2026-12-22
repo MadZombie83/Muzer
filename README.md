@@ -36,13 +36,15 @@ The browser-interface builds put the server, web app, demo library, FFmpeg and t
 
 Download the current release from [GitHub Releases](https://github.com/MadZombie83/Muzer/releases/latest):
 
-- `Muzer-Linux-x64` (215.7 MB) — self-contained Linux x64 browser-interface executable, rebuilt from the current source. Includes the SQLite catalog, acoustic recognition, file protection, Tapes, CD and Vinyl / Records studios, scan-screen music with its saved mute choice, wrapping navigation, built-in Help/About/Legal and bundled legal documents.
+- `Muzer-Linux-x64` (215.7 MB) — self-contained Linux x64 browser-interface executable, rebuilt from the 2.0.0 release source. Includes the SQLite catalog, acoustic recognition, file protection, Tapes, CD and Vinyl / Records studios, scan-screen music with its saved mute choice, wrapping navigation, built-in Help/About/Legal and bundled legal documents.
 - `Muzer-Linux-x64.AppImage` (79.8 MB) — single-file Linux AppImage built from the same executable, with a desktop entry and icon. Tested with a direct FUSE run: `--version`, `--demo`, the 27-file demo scan, and the saved scan music mute choice across restarts.
 - `Muzer-Desktop-Linux-x64.tar.gz` (161.2 MB) — Muzer Desktop for Linux x64 with an Electron window, native SQLite catalog, paging for large libraries and a native folder picker. Extract it and run `./Muzer-Desktop-Linux-x64/muzer` (or add `--demo`). The scan music mute choice is saved in the active state folder. The Desktop browser test covers session protection, the native catalog, scanning and mute persistence across a relaunch.
-- `Muzer-Windows-x64.exe` (184.3 MB) — self-contained Windows x64 browser-interface executable, rebuilt from the current source on a Windows runner with official Node.js 24.24.0 and Windows FFmpeg from `ffmpeg-static`. Includes the same catalog, acoustic, safety, studio, scan-screen music, Help/About/Legal and legal document features. Runtime checks were not run for this rebuild.
+- `Muzer-Windows-x64.exe` (184.3 MB) — self-contained Windows x64 browser-interface executable, rebuilt from the 2.0.0 release source on a Windows runner with official Node.js 24.24.0 and Windows FFmpeg from `ffmpeg-static`. Includes the same catalog, acoustic, safety, studio, scan-screen music, Help/About/Legal and legal document features. Runtime checks were not run for this rebuild.
 - `Muzer-Setup-Windows-x64.exe` (77.2 MB) — per-user installer for `Muzer-Windows-x64.exe`, built with NSIS, with the Muzer license page, Start Menu shortcuts, registry entries and an uninstaller. Built in the release workflow; runtime install and uninstall checks were not run for this rebuild.
 - `Muzer-Desktop-Setup-x64.exe` (190.9 MB) — per-user Windows x64 installer for Muzer Desktop (Electron), with **Muzer Desktop** and **Muzer Desktop Demo** Start Menu shortcuts. It installs to `%LOCALAPPDATA%\Programs\Muzer-Desktop-2` and removes with `Uninstall.exe` there; user data stays. It is unsigned. Built in the release workflow; runtime install and uninstall checks were not run for this rebuild.
 - `SHA256SUMS.txt` — SHA-256 checksums for the six release files above.
+
+The 2.0.0 release assets were built before the latest security hardening on `main`. Rebuild from the current source to include those fixes.
 
 ```bash
 ./Muzer-Linux-x64                        # scan your own music folders
@@ -312,7 +314,7 @@ To run the online preview mode (used by the Freebuff preview):
 MUZER_DEMO_ONLY=1 PORT=3000 npm start    # TIDY_DEMO_ONLY=1 still works too
 ```
 
-In this mode Muzer listens on `0.0.0.0`, only the bundled demo library can be scanned, local folder access is disabled, clean copies and conversions go into timestamped folders inside `demo-exports/`, undo moves runs into `demo-exports/recovered`, and history is saved in `demo-exports/.muzer-state/history.json`. The online preview also limits request rates and running jobs per client, keeps at most 12 recent demo export folders, and is still intended only for the bundled demo library.
+In this mode Muzer listens on `0.0.0.0`, only the bundled demo library can be scanned, local folder access is disabled, clean copies and conversions go into timestamped folders inside `demo-exports/`, undo moves runs into `demo-exports/recovered`, and history is saved in `demo-exports/.muzer-state/history.json`. The online preview also limits request rates per client and total running jobs and tape decodes, keeps at most 12 recent demo export folders, and is still intended only for the bundled demo library. When Muzer listens on all interfaces, requests must use `localhost`, a local network address, the machine name, or a hostname listed in `MUZER_ALLOWED_HOSTS` (comma-separated, for example `MUZER_ALLOWED_HOSTS=music.example.test` behind a proxy).
 
 ## Formats
 

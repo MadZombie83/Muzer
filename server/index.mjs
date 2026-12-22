@@ -44,6 +44,7 @@ import {
 import { configureHistory, defaultStateDir, addRun, getRun, listHistory, logEvent, collectReceipt, undoRun } from './history.mjs';
 import { configureSettings, getSettings, setSettings } from './settings.mjs';
 import { RELEASE_DOCS } from '../scripts/release-docs.mjs';
+import { COVER_MIME_TYPES } from './image-safety.mjs';
 
 let serverDir = process.cwd();
 try {
@@ -82,7 +83,6 @@ const MAX_JOBS = 20;
 const MAX_RUNNING_JOBS = desktopToken ? 4 : 6;
 const DEMO_MAX_RUNNING_JOBS = 2;
 const LOOPBACK_BIND = !desktopToken && ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(String(HOST).trim().toLowerCase());
-const COVER_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self'",
@@ -107,13 +107,51 @@ function parseRequestUrl(req) {
   }
 }
 
+function normalizeHostname(value) {
+  let host = String(value || '').trim().toLowerCase();
+  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
+  while (host.endsWith('.')) host = host.slice(0, -1);
+  return host;
+}
+
 function parseRequestHost(req) {
-  return parseRequestUrl(req)?.hostname.toLowerCase() || '';
+  return normalizeHostname(parseRequestUrl(req)?.hostname || '');
 }
 
 function isLoopbackHostname(host) {
-  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+  const h = normalizeHostname(host);
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1';
 }
+
+const ALLOWED_HOSTNAMES = new Set();
+function addAllowedHostname(value) {
+  let host = String(value || '').trim();
+  if (!host) return;
+  if (host.includes('://')) {
+    try { host = new URL(host).hostname; } catch { return; }
+  } else if (/^[^:]+:\d+$/.test(host)) {
+    host = host.replace(/:\d+$/, '');
+  }
+  const normalized = normalizeHostname(host);
+  if (normalized) ALLOWED_HOSTNAMES.add(normalized);
+}
+for (const host of ['localhost', '127.0.0.1', '::1']) addAllowedHostname(host);
+for (const entry of String(process.env.MUZER_ALLOWED_HOSTS || '').split(',')) addAllowedHostname(entry);
+try {
+  for (const addresses of Object.values(os.networkInterfaces())) {
+    for (const address of addresses || []) {
+      const raw = String(address?.address || '').split('%')[0];
+      if (raw) addAllowedHostname(raw);
+    }
+  }
+} catch { /* network interfaces are optional */ }
+const machineHostname = normalizeHostname(os.hostname());
+if (machineHostname) {
+  addAllowedHostname(machineHostname);
+  addAllowedHostname(`${machineHostname}.local`);
+}
+const configuredBindHost = normalizeHostname(HOST);
+if (configuredBindHost && !['0.0.0.0', '::', '*'].includes(configuredBindHost)) addAllowedHostname(configuredBindHost);
 
 const demoRateBuckets = new Map();
 function demoRateLimit(bucket, limit, windowMs) {
@@ -165,9 +203,11 @@ if (desktopToken) {
   });
 }
 app.use((req, res, next) => {
+  const host = parseRequestHost(req);
   if (LOOPBACK_BIND) {
-    const host = parseRequestHost(req);
     if (!isLoopbackHostname(host)) return res.status(403).json({ error: 'Requests must use the local Muzer address.' });
+  } else if (!host || !ALLOWED_HOSTNAMES.has(host)) {
+    return res.status(403).json({ error: 'Requests must use an allowed Muzer address.' });
   }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     if (String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'cross-site') {
@@ -183,13 +223,13 @@ app.use((req, res, next) => {
       if (originUrl.protocol !== 'http:' && originUrl.protocol !== 'https:') {
         return res.status(403).json({ error: 'Cross-site requests are not allowed.' });
       }
-      const originHost = originUrl.hostname.toLowerCase();
+      const originHost = normalizeHostname(originUrl.hostname);
       const requestUrl = parseRequestUrl(req);
-      const requestHost = requestUrl?.hostname.toLowerCase() || '';
+      const requestHost = normalizeHostname(requestUrl?.hostname || '');
       const sameHost = Boolean(originHost && requestHost && originHost === requestHost);
       const sameOrigin = sameHost && Boolean(requestUrl) && originUrl.port === requestUrl.port;
       const viteDev = LOOPBACK_BIND && isLoopbackHostname(originHost) && originUrl.port === '5173';
-      const allowed = LOOPBACK_BIND ? (sameOrigin || viteDev) : sameHost;
+      const allowed = sameOrigin || viteDev;
       if (!allowed) return res.status(403).json({ error: 'Cross-site requests are not allowed.' });
     }
   }
@@ -213,6 +253,8 @@ const convertJobs = new Map();
 const recentExportDirs = new Set();
 /** Only one scan may write the catalog at a time. */
 let activeScanId = null;
+/** Tape decodes are synchronous requests, so track them beside the job maps. */
+let activeTapeDecodes = 0;
 
 function assertNoActiveScan() {
   if (activeScanId) throw httpError(409, 'A scan is already running. Wait for it to finish, then try again.');
@@ -245,10 +287,20 @@ function timestampSlug(date = new Date()) {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
 }
 
+function countRunningJobs() {
+  let running = 0;
+  for (const jobs of [exportJobs, audioJobs, convertJobs]) {
+    for (const job of jobs.values()) if (job.status === 'running') running++;
+  }
+  return running;
+}
+
 function assertJobCapacity(jobs) {
   const limit = DEMO_ONLY ? DEMO_MAX_RUNNING_JOBS : MAX_RUNNING_JOBS;
-  let running = 0;
-  for (const job of jobs.values()) if (job.status === 'running') running++;
+  let running = DEMO_ONLY ? countRunningJobs() + activeTapeDecodes : 0;
+  if (!DEMO_ONLY) {
+    for (const job of jobs.values()) if (job.status === 'running') running++;
+  }
   if (running >= limit) throw httpError(429, 'Muzer is busy with another job. Wait for it to finish, then try again.');
 }
 
@@ -380,6 +432,7 @@ async function createScanRecordFromSaved(meta) {
     result,
     covers: restored.covers,
     tapeCache: new Map(),
+    tapePending: new Map(),
     audioCache: new Map(),
     fingerprintCache: new Map(),
     rootPath: result.rootPath,
@@ -780,7 +833,7 @@ app.get('/api/scans/:id/covers/:key', (req, res, next) => {
   res.send(Buffer.from(cover.data));
 });
 
-app.post('/api/scans/:id/tape/:trackId/analyze', asyncRoute(async (req, res) => {
+app.post('/api/scans/:id/tape/:trackId/analyze', demoJobLimit, asyncRoute(async (req, res) => {
   const scan = scans.get(req.params.id);
   if (!scan || scan.status !== 'ready') throw httpError(404, 'That scan is no longer available. Scan the folder again.');
   const track = scan.result.tracks.find((t) => t.id === req.params.trackId);
@@ -797,9 +850,23 @@ app.post('/api/scans/:id/tape/:trackId/analyze', asyncRoute(async (req, res) => 
   const options = sanitizeDetectOptions(req.body || {});
   let decoded = scan.tapeCache.get(track.id);
   if (!decoded) {
-    decoded = await decodeTape(filePath);
-    scan.tapeCache.set(track.id, decoded);
-    while (scan.tapeCache.size > 8) scan.tapeCache.delete(scan.tapeCache.keys().next().value);
+    const pendingTape = scan.tapePending || new Map();
+    scan.tapePending = pendingTape;
+    let pending = pendingTape.get(track.id);
+    if (!pending) {
+      if (DEMO_ONLY) assertJobCapacity(new Map());
+      activeTapeDecodes++;
+      pending = decodeTape(filePath).then((value) => {
+        scan.tapeCache.set(track.id, value);
+        while (scan.tapeCache.size > 8) scan.tapeCache.delete(scan.tapeCache.keys().next().value);
+        return value;
+      }).finally(() => {
+        activeTapeDecodes = Math.max(0, activeTapeDecodes - 1);
+        pendingTape.delete(track.id);
+      });
+      pendingTape.set(track.id, pending);
+    }
+    decoded = await pending;
   }
   // The original recording is only read. The loudness map stays in memory.
   const analysis = detectSegments(decoded, options);

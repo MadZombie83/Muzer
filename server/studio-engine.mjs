@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseFile } from 'music-metadata';
 import { findFfmpeg } from './tape.mjs';
-import { FFMPEG_FORMAT_WHITELIST } from './ffmpeg-safety.mjs';
+import { FFMPEG_INPUT_GUARDS } from './ffmpeg-safety.mjs';
 import {
   canonicalizePath,
   hashFile,
@@ -671,8 +671,7 @@ async function measureLoudnessInput(ffmpeg, inputPath, params, timeoutMs) {
     result = await spawnFfmpeg([
       ffmpeg,
       '-nostdin', '-hide_banner', '-loglevel', 'info', '-nostats',
-      '-protocol_whitelist', 'file',
-      '-format_whitelist', FFMPEG_FORMAT_WHITELIST,
+      ...FFMPEG_INPUT_GUARDS,
       '-i', inputPath,
       '-map', '0:a:0',
       '-vn', '-sn', '-dn',
@@ -728,8 +727,7 @@ async function verifyDecodable(ffmpeg, filePath, timeoutMs) {
     await spawnFfmpeg([
       ffmpeg,
       '-nostdin', '-hide_banner', '-loglevel', 'error',
-      '-protocol_whitelist', 'file',
-      '-format_whitelist', FFMPEG_FORMAT_WHITELIST,
+      ...FFMPEG_INPUT_GUARDS,
       '-i', filePath,
       '-map', '0:a:0',
       '-f', 'null',
@@ -863,8 +861,7 @@ export async function renderStudioAudio(options = {}) {
         await spawnFfmpeg([
           ffmpeg,
           '-nostdin', '-hide_banner', '-loglevel', 'error', '-nostats',
-          '-protocol_whitelist', 'file',
-          '-format_whitelist', FFMPEG_FORMAT_WHITELIST,
+          ...FFMPEG_INPUT_GUARDS,
           '-i', sourceAbs,
           '-map', '0:a:0',
           '-vn', '-sn', '-dn',
@@ -885,8 +882,7 @@ export async function renderStudioAudio(options = {}) {
     const args = [
       ffmpeg,
       '-nostdin', '-hide_banner', '-loglevel', 'error', '-nostats',
-      '-protocol_whitelist', 'file',
-      '-format_whitelist', FFMPEG_FORMAT_WHITELIST,
+      ...FFMPEG_INPUT_GUARDS,
       '-i', renderInput,
       '-map', '0:a:0',
       '-vn', '-sn', '-dn',

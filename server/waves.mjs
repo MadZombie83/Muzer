@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { requireFfmpeg } from './tape.mjs';
-import { FFMPEG_FORMAT_WHITELIST } from './ffmpeg-safety.mjs';
+import { FFMPEG_INPUT_GUARDS } from './ffmpeg-safety.mjs';
 import { checkM4pProtection } from './convert.mjs';
 import { validateTrackSource, trackAbsolutePath } from './safety.mjs';
 import {
@@ -80,8 +80,7 @@ export function decodeForMatch(filePath) {
     '-nostdin',
     '-v', 'error',
     '-xerror',
-    '-protocol_whitelist', 'file',
-    '-format_whitelist', FFMPEG_FORMAT_WHITELIST,
+    ...FFMPEG_INPUT_GUARDS,
     '-i', filePath,
     '-map', '0:a:0',
     '-vn', '-sn', '-dn',
