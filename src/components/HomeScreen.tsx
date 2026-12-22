@@ -25,6 +25,7 @@ interface HomeScreenProps {
   onDemo: () => void;
   onOpenCatalog: () => Promise<void>;
   onOpenInfo: (page: InfoPage) => void;
+  onReportBug: () => void;
 }
 
 const STEPS = [
@@ -57,7 +58,7 @@ const HELPS = [
   'Missing cover art',
 ];
 
-export default function HomeScreen({ health, error, onScan, onDemo, onOpenCatalog, onOpenInfo }: HomeScreenProps) {
+export default function HomeScreen({ health, error, onScan, onDemo, onOpenCatalog, onOpenInfo, onReportBug }: HomeScreenProps) {
   const demoOnly = health?.demoOnly === true;
   const [paths, setPaths] = useState<string[]>(() => {
     try {
@@ -343,6 +344,7 @@ export default function HomeScreen({ health, error, onScan, onDemo, onOpenCatalo
           <button type="button" onClick={() => onOpenInfo('help')}>Help</button>
           <button type="button" onClick={() => onOpenInfo('about')}>About</button>
           <button type="button" onClick={() => onOpenInfo('legal')}>Legal</button>
+          <button type="button" onClick={onReportBug}>Report a bug</button>
         </nav>
       </footer>
     </div>

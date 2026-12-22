@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bug,
   CircleHelp,
   FolderOpen,
   History,
@@ -27,6 +28,7 @@ interface SidebarProps {
   captureCounts: Record<MediaKind, { total: number; open: number }>;
   onChangeFolder: () => void;
   onOpenInfo: (page: InfoPage) => void;
+  onReportBug: () => void;
 }
 
 const NAV_ITEMS: Array<{ view: ViewName; label: string; icon: typeof LayoutDashboard }> = [
@@ -55,6 +57,7 @@ export default function Sidebar({
   captureCounts,
   onChangeFolder,
   onOpenInfo,
+  onReportBug,
 }: SidebarProps) {
   const items: Array<{ view: ViewName; label: string; icon?: typeof LayoutDashboard; kind?: MediaKind }> = [
     NAV_ITEMS[0],
@@ -152,6 +155,9 @@ export default function Sidebar({
           </button>
           <button type="button" className="sidebar__utility-button" onClick={() => onOpenInfo('legal')}>
             <Scale size={13} aria-hidden="true" /> Legal
+          </button>
+          <button type="button" className="sidebar__utility-button" onClick={onReportBug}>
+            <Bug size={13} aria-hidden="true" /> Report a bug
           </button>
         </nav>
         <div className="sidebar__note">
