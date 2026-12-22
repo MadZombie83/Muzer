@@ -4,7 +4,7 @@ Muzer Desktop is part of the Muzer 2.0.0 source. The React interface runs in Ele
 
 On Windows x64, install with Muzer-Desktop-Setup-x64.exe. Close other Muzer Desktop windows before installing or switching modes. Start menu → Muzer Desktop Demo uses bundled samples and separate state. The regular shortcut uses a fresh catalog in the Electron user data directory. Earlier editions' decisions are not imported. Choose a separate empty folder for exports. To remove the program run Uninstall.exe in %LOCALAPPDATA%\Programs\Muzer-Desktop-2. User data remains. The installer is unsigned.
 
-On Linux x64, extract Muzer-Desktop-Linux-x64.tar.gz and run ./Muzer-Desktop-Linux-x64/muzer (or add --demo). The regular run keeps its catalog in the Electron user data directory, with library-state and demo-state folders; earlier editions' decisions are not imported. Run from a normal desktop session or use --no-sandbox only when your system blocks the Chromium sandbox.
+On Linux x64, extract Muzer-Desktop-Linux-x64.tar.gz and run ./Muzer-Desktop-Linux-x64/muzer (or add --demo). The regular run keeps its catalog in the Electron user data directory, with library-state and demo-state folders; earlier editions' decisions are not imported. The scan music mute choice is saved in `settings.json` in the active state folder and stays set between launches. Run from a normal desktop session or use --no-sandbox only when your system blocks the Chromium sandbox.
 
 ## Development
 

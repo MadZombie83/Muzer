@@ -103,6 +103,14 @@ function postJson(base, pathname, body, headers = {}) {
   });
 }
 
+function putJson(base, pathname, body, headers = {}) {
+  return api(base, pathname, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
 async function waitScanData(base, scanId, headers = {}) {
   for (let i = 0; i < 400; i++) {
     const { data } = await api(base, `/api/scans/${scanId}`, { headers });
@@ -414,6 +422,17 @@ try {
   assert.deepEqual(await listFiles(protectedOut), ['_Muzer-convert-report.csv', '_Muzer-manifest.json']);
   console.log('ok  protected M4P is still refused with the exact DRM message');
 
+  const settingsDefault = await api(base, '/api/settings');
+  assert.equal(settingsDefault.status, 200);
+  assert.deepEqual(settingsDefault.data, { scanMusicMuted: false });
+  assert.equal((await putJson(base, '/api/settings', { scanMusicMuted: 'yes' })).status, 400, 'settings must reject non-boolean values');
+  const mutedSetting = await putJson(base, '/api/settings', { scanMusicMuted: true });
+  assert.equal(mutedSetting.status, 200);
+  assert.deepEqual(mutedSetting.data, { scanMusicMuted: true });
+  const settingsFile = path.join(stateDir, 'settings.json');
+  assert.deepEqual(JSON.parse(await fsp.readFile(settingsFile, 'utf8')), { scanMusicMuted: true });
+  console.log('ok  the scan music mute choice is saved in settings.json');
+
   await stopServer(server1);
 
   // ---------- Restart: auto restore, incremental scan, saved choices ----------
@@ -422,6 +441,17 @@ try {
   const server2 = startServer(port2, stateDir);
   servers.push(server2);
   await waitForServer(base2, server2);
+
+  const settingsAfter = await api(base2, '/api/settings');
+  assert.equal(settingsAfter.status, 200);
+  assert.deepEqual(settingsAfter.data, { scanMusicMuted: true }, 'the mute choice should survive a classic app restart');
+  const unmutedSetting = await putJson(base2, '/api/settings', { scanMusicMuted: false });
+  assert.equal(unmutedSetting.status, 200);
+  assert.deepEqual(unmutedSetting.data, { scanMusicMuted: false });
+  const remutedSetting = await putJson(base2, '/api/settings', { scanMusicMuted: true });
+  assert.equal(remutedSetting.status, 200);
+  assert.deepEqual(remutedSetting.data, { scanMusicMuted: true });
+  console.log('ok  scan music mute choice survives a classic app restart');
 
   const catalogAfter = await api(base2, '/api/catalog');
   assert.ok(catalogAfter.data.latestScan, 'latest scan should survive a restart');
@@ -905,6 +935,13 @@ try {
     assert.match(healthRes.headers.get('content-security-policy') || '', /default-src 'self'.*frame-ancestors 'none'/);
     console.log('ok  desktop service session protection refuses untagged or wrong requests and sets the desktop CSP');
 
+    assert.equal((await api(desktop1.base, '/api/settings')).status, 403, 'desktop settings must need the session token');
+    assert.equal((await putJson(desktop1.base, '/api/settings', { scanMusicMuted: true })).status, 403, 'desktop settings must refuse unauthenticated writes');
+    const desktopSettings = await putJson(desktop1.base, '/api/settings', { scanMusicMuted: true }, auth);
+    assert.equal(desktopSettings.status, 200);
+    assert.deepEqual(desktopSettings.data, { scanMusicMuted: true });
+    assert.deepEqual(JSON.parse(await fsp.readFile(path.join(desktopState, 'settings.json'), 'utf8')), { scanMusicMuted: true });
+
     const desktopResult = (await runScanData(desktop1.base, { paths: [musicA] }, auth)).result;
     assert.equal(desktopResult.tracks.length, 27);
     assert.equal(desktopResult.stats.scannedFiles, 27);
@@ -932,6 +969,10 @@ try {
     const desktop2 = await startDesktopServer({ stateDir: desktopState, token: nextAuth['X-Muzer-Session'], shimPath });
     servers.push(desktop2);
     assert.equal((await fetch(`${desktop2.base}/api/health`, { headers: auth })).status, 403, 'a restarted desktop service must refuse the previous session token');
+    const desktopSettingsAfter = await api(desktop2.base, '/api/settings', { headers: nextAuth });
+    assert.equal(desktopSettingsAfter.status, 200);
+    assert.deepEqual(desktopSettingsAfter.data, { scanMusicMuted: true }, 'the desktop mute choice should survive a restart');
+    console.log('ok  desktop scan music mute choice survives a restart with a new port and session token');
     const reopened = await postJson(desktop2.base, '/api/catalog/open', {}, nextAuth);
     assert.equal(reopened.status, 200, `desktop catalog reopen failed: ${JSON.stringify(reopened.data)}`);
     assert.equal(reopened.data.result.restored, true);

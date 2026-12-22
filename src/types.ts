@@ -2,6 +2,10 @@ export type InfoPage = 'help' | 'about' | 'legal';
 
 export type MediaKind = 'tape' | 'cd' | 'vinyl';
 
+export interface AppSettings {
+  scanMusicMuted: boolean;
+}
+
 export interface Health {
   ok: boolean;
   demoOnly: boolean;

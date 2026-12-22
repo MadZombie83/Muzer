@@ -39,6 +39,7 @@ import {
   isInside,
 } from './safety.mjs';
 import { configureHistory, defaultStateDir, addRun, getRun, listHistory, logEvent, collectReceipt, undoRun } from './history.mjs';
+import { configureSettings, getSettings, setSettings } from './settings.mjs';
 import { RELEASE_DOCS } from '../scripts/release-docs.mjs';
 
 let serverDir = process.cwd();
@@ -67,6 +68,7 @@ const STATE_DIR = process.env.MUZER_STATE_DIR
     ? path.join(DEMO_EXPORTS_DIR, '.muzer-state')
     : defaultStateDir();
 configureHistory({ stateDir: STATE_DIR });
+configureSettings({ stateDir: STATE_DIR });
 const catalogReady = configureCatalog({ stateDir: STATE_DIR });
 let catalogOpen = false;
 const desktopToken = process.env.MUZER_DESKTOP_TOKEN;
@@ -282,6 +284,17 @@ app.get('/api/health', (req, res) => {
     catalogVersion: 1,
   });
 });
+
+app.get('/api/settings', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(getSettings());
+});
+
+app.put('/api/settings', asyncRoute(async (req, res) => {
+  const muted = req.body?.scanMusicMuted;
+  if (typeof muted !== 'boolean') throw httpError(400, 'The setting is not valid.');
+  res.json(setSettings({ scanMusicMuted: muted }));
+}));
 
 app.get('/api/catalog', asyncRoute(async (req, res) => {
   await catalogReady;

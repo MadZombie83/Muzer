@@ -50,6 +50,7 @@ import TrackDrawer from './components/TrackDrawer';
 import LookupModal from './components/LookupModal';
 import InfoPage from './components/InfoPage';
 import Toasts from './components/Toasts';
+import { loadScanMusicMuted, saveScanMusicMuted } from './lib/scanAudio';
 
 type Screen = 'home' | 'scanning' | 'workspace';
 
@@ -66,6 +67,8 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('home');
   const [infoPage, setInfoPage] = useState<InfoPageName | null>(() => infoPageFromPath(window.location.pathname));
   const [homeError, setHomeError] = useState('');
+  const [scanMusicMuted, setScanMusicMuted] = useState(false);
+  const scanMusicSettings = useRef<Promise<boolean> | null>(null);
   const [scanProgress, setScanProgress] = useState<ScanProgress | null>(null);
   const [scanningLabel, setScanningLabel] = useState('');
   const [scanningDemo, setScanningDemo] = useState(false);
@@ -103,6 +106,31 @@ export default function App() {
       .then((value) => setHealth(value))
       .catch(() => setHealth({ ok: false, demoOnly: false, platform: 'unknown', version: '2.0.0', tapeTools: true, ffmpegTools: true, waveforms: true, converter: true, history: true }));
   }, []);
+
+  const ensureScanMusicMuted = useCallback(() => {
+    if (!scanMusicSettings.current) {
+      scanMusicSettings.current = loadScanMusicMuted()
+        .then((muted) => {
+          setScanMusicMuted(muted);
+          return muted;
+        })
+        .catch(() => {
+          // Try again before the next scan; this scan starts with the current choice.
+          scanMusicSettings.current = null;
+          return false;
+        });
+    }
+    return scanMusicSettings.current;
+  }, []);
+
+  const changeScanMusicMuted = useCallback((muted: boolean) => {
+    setScanMusicMuted(muted);
+    void saveScanMusicMuted(muted);
+  }, []);
+
+  useEffect(() => {
+    void ensureScanMusicMuted();
+  }, [ensureScanMusicMuted]);
 
   const openInfoPage = useCallback((page: InfoPageName) => {
     if (infoPage) window.history.replaceState({}, '', `/${page}`);
@@ -188,6 +216,8 @@ export default function App() {
     setScanningDemo(Boolean(options.demo));
     setScanningLabel(options.demo ? 'Demo library' : paths.join(' · '));
     setScanProgress({ phase: options.demo ? 'Opening the demo library' : 'Looking for music files', processed: 0, total: 0, current: '' });
+    await ensureScanMusicMuted();
+    if (run !== scanRun.current) return;
     setScreen('scanning');
     window.scrollTo(0, 0);
     try {
@@ -867,6 +897,8 @@ export default function App() {
             rootLabel={scanningLabel}
             demo={scanningDemo}
             progress={scanProgress}
+            musicMuted={scanMusicMuted}
+            onMusicMutedChange={changeScanMusicMuted}
             onCancel={cancelScan}
           />
         </div>

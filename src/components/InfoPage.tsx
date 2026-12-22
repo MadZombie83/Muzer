@@ -66,6 +66,7 @@ const HELP_TOPICS: HelpTopic[] = [
       'Unchanged files are reused on the next scan. New or changed files are read again, and deleted files are removed from the catalog.',
       'The catalog is saved as catalog.sqlite3 in the state folder. Open saved catalog on the home screen restores the last scan, its audio results and your saved Waveforms choices.',
       'Only one scan runs at a time. A second scan is refused with a clear message while the first one is still running.',
+      'The scanning screen has Mute music and Cancel buttons. Mute music silences the scan song, and the choice stays set after you close and reopen Muzer.',
       'If a file changes while it is read, Muzer tries once more. A file that changes twice is listed as a scan problem instead of being half-read.',
     ],
   },
@@ -169,6 +170,7 @@ const HELP_TOPICS: HelpTopic[] = [
       'Windows: program data and state live under %LOCALAPPDATA%\\Muzer. State is in state\\catalog.sqlite3 and state\\history.json. Set MUZER_STATE_DIR to use another state folder.',
       'Linux executable: files unpack and state lives under ~/.cache/muzer. From source, the state folder uses your normal app-data folder. Set MUZER_CACHE_DIR to change the cache folder.',
       'macOS executable: files and state live under ~/Library/Caches/Muzer.',
+      'The state folder also holds settings.json. It keeps your scan music mute choice after you close and reopen the app.',
       'The online preview keeps history in demo-exports/.muzer-state and only scans the bundled demo library.',
     ],
   },
@@ -422,7 +424,7 @@ function LegalContent() {
         <article className="info-card">
           <h2>Scan screen music</h2>
           <p><strong>“Second Hand Rose”</strong> — Fanny Brice (vocal), words by Grant Clarke, music by James F. Hanley. Victor 45263, recorded November 8, 1921.</p>
-          <p>Source: Library of Congress National Jukebox, via Wikimedia Commons. The recording, song and lyrics are in the public domain. The song plays during a scan and stops when the scan ends, fails or is cancelled.</p>
+          <p>Source: Library of Congress National Jukebox, via Wikimedia Commons. The recording, song and lyrics are in the public domain. The song plays during a scan and stops when the scan ends, fails or is cancelled. Use Mute music on the scanning screen to silence it. Your mute choice stays set after you close and reopen Muzer.</p>
           <p><a className="text-link" href="https://github.com/MadZombie83/Muzer/blob/main/docs/SCAN-MUSIC.md" target="_blank" rel="noopener noreferrer">Public-domain source and attribution</a></p>
         </article>
 

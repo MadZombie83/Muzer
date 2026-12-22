@@ -16,7 +16,7 @@ Muzer keeps its data in a local state folder:
 - Linux: `~/.cache/muzer/state` when you run the executable, or the app-data folder when you run from source
 - macOS: `~/Library/Caches/Muzer/state` when you run the executable
 
-That folder holds `catalog.sqlite3` (source folder names, file records, cover and audio caches, and your choices), `history.json` (run receipts and the activity journal) and a recovery folder only when you choose one. The executable also unpacks its program files to the cache folder beside it (`%LOCALAPPDATA%\Muzer` on Windows, `~/.cache/muzer` on Linux, `~/Library/Caches/Muzer` on macOS).
+That folder holds `catalog.sqlite3` (source folder names, file records, cover and audio caches, and your choices), `history.json` (run receipts and the activity journal), `settings.json` (your scan music mute choice) and a recovery folder only when you choose one. The executable also unpacks its program files to the cache folder beside it (`%LOCALAPPDATA%\Muzer` on Windows, `~/.cache/muzer` on Linux, `~/Library/Caches/Muzer` on macOS).
 
 Your browser remembers the last typed folder paths in local storage for this local site. It is not sent to a server.
 

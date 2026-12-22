@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ShieldCheck, X } from 'lucide-react';
+import { ShieldCheck, Volume2, VolumeX, X } from 'lucide-react';
 import Logo from './Logo';
 import type { ScanProgress } from '../types';
 import { createScanAudio, stopAudioPlayback } from '../lib/scanAudio';
@@ -9,20 +9,39 @@ interface ScanningScreenProps {
   rootLabel: string;
   demo: boolean;
   progress: ScanProgress | null;
+  musicMuted: boolean;
+  onMusicMutedChange: (muted: boolean) => void;
   onCancel: () => void;
 }
 
-export default function ScanningScreen({ rootLabel, demo, progress, onCancel }: ScanningScreenProps) {
+export default function ScanningScreen({ rootLabel, demo, progress, musicMuted, onMusicMutedChange, onCancel }: ScanningScreenProps) {
   const total = progress?.total || 0;
   const processed = progress?.processed || 0;
   const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0;
   const currentFile = progress?.current ? progress.current.split('/').pop() || progress.current : '';
   const needleRef = useRef<HTMLDivElement>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const musicMutedAtMount = useRef(musicMuted);
 
-  useEffect(() => {
-    const audio = createScanAudio();
+  const playAudio = (audio: HTMLAudioElement | null) => {
     if (!audio) return;
     void audio.play().catch(() => { /* A browser may block sound until the user interacts. */ });
+  };
+
+  const toggleMusic = () => {
+    const next = !musicMuted;
+    onMusicMutedChange(next);
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.muted = next;
+    if (!next && audio.paused) playAudio(audio);
+  };
+
+  useEffect(() => {
+    const audio = createScanAudio({ muted: musicMutedAtMount.current });
+    if (!audio) return;
+    audioRef.current = audio;
+    playAudio(audio);
     let frame = 0;
     const followSong = () => {
       const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
@@ -36,6 +55,7 @@ export default function ScanningScreen({ rootLabel, demo, progress, onCancel }: 
     return () => {
       window.cancelAnimationFrame(frame);
       stopAudioPlayback(audio);
+      if (audioRef.current === audio) audioRef.current = null;
     };
   }, []);
 
@@ -81,10 +101,20 @@ export default function ScanningScreen({ rootLabel, demo, progress, onCancel }: 
           <span>This usually takes a few seconds.</span>
         </div>
 
-        <button type="button" className="button button--ghost scanning-cancel" onClick={onCancel}>
-          <X size={16} aria-hidden="true" />
-          Cancel
-        </button>
+        <div className="scanning-controls">
+          <button
+            type="button"
+            className={`button ${musicMuted ? 'button--clay' : 'button--secondary'} scanning-mute`}
+            onClick={toggleMusic}
+          >
+            {musicMuted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+            {musicMuted ? 'Unmute music' : 'Mute music'}
+          </button>
+          <button type="button" className="button button--ghost scanning-cancel" onClick={onCancel}>
+            <X size={16} aria-hidden="true" />
+            Cancel
+          </button>
+        </div>
       </main>
     </div>
   );

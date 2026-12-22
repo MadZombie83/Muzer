@@ -56,7 +56,7 @@ tar -xzf Muzer-Desktop-Linux-x64.tar.gz
 ./Muzer-Linux-x64 --version              # print the version
 ```
 
-Muzer starts a local server on the first free port from 3000, opens your browser and prints the address. If FUSE is not available, run `./Muzer-Linux-x64.AppImage --appimage-extract-and-run`. Keep the window open while you use it. On first start it unpacks its files to a local cache folder (`~/.cache/muzer` on Linux, `%LOCALAPPDATA%\Muzer` on Windows, `~/Library/Caches/Muzer` on macOS). You can change that folder with `MUZER_CACHE_DIR`. The SQLite catalog is saved at `<cache folder>/state/catalog.sqlite3`, beside `history.json`. Add `--no-open` to skip opening the browser and `--port 3000` to pick a port.
+Muzer starts a local server on the first free port from 3000, opens your browser and prints the address. If FUSE is not available, run `./Muzer-Linux-x64.AppImage --appimage-extract-and-run`. Keep the window open while you use it. On first start it unpacks its files to a local cache folder (`~/.cache/muzer` on Linux, `%LOCALAPPDATA%\Muzer` on Windows, `~/Library/Caches/Muzer` on macOS). You can change that folder with `MUZER_CACHE_DIR`. The SQLite catalog is saved at `<cache folder>/state/catalog.sqlite3`, beside `history.json` and `settings.json`. Add `--no-open` to skip opening the browser and `--port 3000` to pick a port.
 
 ### Muzer Desktop
 
@@ -147,7 +147,7 @@ Scanning two or more roots at once, **Check all audio**, export, convert, tape a
 
 ## Scan screen music
 
-A scan starts the 1921 recording of **“Second Hand Rose”** sung by **Fanny Brice** (words by Grant Clarke, music by James F. Hanley; Victor 45263, recorded November 8, 1921). The tonearm moves onto the record and the needle moves inward with the song's playback position. The recording loops during long scans. It stops when the scan finishes, fails or is cancelled; the scan itself works the same when sound is muted or unavailable.
+A scan starts the 1921 recording of **“Second Hand Rose”** sung by **Fanny Brice** (words by Grant Clarke, music by James F. Hanley; Victor 45263, recorded November 8, 1921). The tonearm moves onto the record and the needle moves inward with the song's playback position. The recording loops during long scans. It stops when the scan finishes, fails or is cancelled; the scan itself works the same when sound is muted or unavailable. Use **Mute music** on the scanning screen to silence the song at once, or **Unmute music** to hear it again. Muzer saves this choice in `settings.json` in its state folder, so it stays set after you close and reopen Muzer Desktop or the classic app.
 
 The recording is in the public domain in the United States (published in 1921) and in countries with life-plus-70 or shorter terms: Fanny Brice died in 1951, Grant Clarke in 1931 and James F. Hanley in 1942. Source: [Library of Congress National Jukebox](https://www.loc.gov/item/jukebox-50924/) via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Second_Hand_Rose_(1921_recording).mp3). See [docs/SCAN-MUSIC.md](docs/SCAN-MUSIC.md) for the full source, checksum and attribution.
 
@@ -205,7 +205,7 @@ Every finished **clean copy** and **conversion** is recorded in **History** (sto
   - The recovery folder is outside the output folder, outside the scanned music folder, outside Muzer's app state folder and not the disk root; it is on the same drive as the output folder; and no folder with the same name already exists there.
   - If any check fails, Muzer explains why and moves nothing. A run can only be undone once, and a second undo request that arrives while the first is still checking is refused.
 - **Open folder** works for any folder Muzer created in the session or recorded in history (turned off in the online preview).
-- In the demo preview, history lives in `demo-exports/.muzer-state/history.json`; in the executable it lives in `<cache folder>/state/history.json`; in source mode it uses your OS app-data folder, or `MUZER_STATE_DIR` if set. The SQLite catalog lives beside it as `catalog.sqlite3` in the same state folder.
+- In the demo preview, history lives in `demo-exports/.muzer-state/history.json`; in the executable it lives in `<cache folder>/state/history.json`; in source mode it uses your OS app-data folder, or `MUZER_STATE_DIR` if set. The SQLite catalog lives beside it as `catalog.sqlite3` in the same state folder, with your scan music mute choice in `settings.json`.
 
 ## Tape, CD and Vinyl / Records Studio
 
@@ -271,7 +271,7 @@ npm run demo         # rebuild the demo library (uses FFmpeg)
 - `npm run regression` starts temporary local-mode servers and checks catalog persistence across restarts, incremental reuse, changed-file retry, multiple roots, symlink refusal, source-change protection, temp-file cleanup, acoustic matching and non-matching, 6-channel `WAVE_FORMAT_EXTENSIBLE` decoding, CD and Vinyl/Records capture detection and export, the Windows installer scripts/icon and SEA wasm asset. When `makensis` is installed it also compiles the installer script with a temporary payload.
 - The local server listens only on `127.0.0.1` by default.
 - **Browse…** uses PowerShell on Windows, `osascript` on macOS, and `zenity` or `kdialog` on Linux. You can always type or paste a folder path.
-- The SQLite catalog and history/undo receipts are stored in Muzer's state folder (`MUZER_STATE_DIR` overrides it). The last scan, roots, file records, covers, audio/fingerprint caches and Waveforms choices persist across restarts; lookups, recording plans, metadata edits and Duplicates folder/version picks last for the current workspace.
+- The SQLite catalog and history/undo receipts are stored in Muzer's state folder (`MUZER_STATE_DIR` overrides it). The last scan, roots, file records, covers, audio/fingerprint caches, Waveforms choices and the scan music mute choice (`settings.json`) persist across restarts; lookups, recording plans, metadata edits and Duplicates folder/version picks last for the current workspace.
 
 ## How to use it
 

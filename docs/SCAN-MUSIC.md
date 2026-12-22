@@ -1,6 +1,6 @@
 # Scan screen music
 
-Muzer plays a public-domain song while a scan runs. The tonearm swings onto the record when the scan starts. The needle moves inward with the playback position of the song, not the file count. The song loops during long scans. The audio stops when the scan finishes, fails or is cancelled.
+Muzer plays a public-domain song while a scan runs. The tonearm swings onto the record when the scan starts. The needle moves inward with the playback position of the song, not the file count. The song loops during long scans. Use **Mute music** on the scanning screen to silence it; the button then reads **Unmute music**. The choice is saved in `settings.json` in Muzer's state folder. It stays set after you close and reopen Muzer Desktop or the classic app. The audio stops when the scan finishes, fails or is cancelled.
 
 ## Recording and attribution
 

@@ -1,4 +1,5 @@
 import type {
+  AppSettings,
   AudioJobResponse,
   CatalogOpenResponse,
   CatalogResponse,
@@ -57,6 +58,16 @@ export interface LookupParams {
 export const api = {
   health(): Promise<Health> {
     return request<Health>('/api/health');
+  },
+  getSettings(): Promise<AppSettings> {
+    return request<AppSettings>('/api/settings');
+  },
+  saveSettings(settings: AppSettings): Promise<AppSettings> {
+    return request<AppSettings>('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    });
   },
   startScan(body: { path?: string; paths?: string[]; demo?: boolean }): Promise<{ scanId: string }> {
     return request<{ scanId: string }>('/api/scan', {
