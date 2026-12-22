@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "repository": "Muzer",
+  "version": "2.0.0",
+  "generated": "2026-12-22",
+  "rules": {
+    "reports": "Redact credentials, tokens, personal data and household data from all reports and logs. Use synthetic data only.",
+    "statuses": [
+      "open",
+      "fixed",
+      "false-positive",
+      "accepted-risk"
+    ],
+    "gate": "Release gate blocks on verified unresolved critical/high findings unless an approved written risk assessment is stored in docs/security/risk-assessments/.",
+    "review": "Every security fix needs a cross-agent or second-person review before merge. False positives need evidence."
+  },
+  "findings": [
+    {
+      "id": "SEC-MUZ-001",
+      "repository": "Muzer",
+      "version": "2.0.0",
+      "title": "GitHub Actions used mutable tags in .github/workflows/ci.yml",
+      "tool": "Semgrep CE 1.190.0",
+      "rule": "yaml.github-actions.security.github-actions-mutable-action-tag",
+      "severity": "low",
+      "location": ".github/workflows/ci.yml:16,19",
+      "status": "fixed",
+      "remediation": "Pin actions/checkout and actions/setup-node to full commit SHAs.",
+      "verification": "Fixed 2026-12-21: checkout pinned to 11d5960a326750d5838078e36cf38b85af677262 (v4.4.0) and setup-node to 49933ea5288caeca8642d1e84afbd3f7d6820020 (v4.4.0); Semgrep CE 1.190.0 re-run no longer reports the rule. Cross-agent review 2026-12-22: PASS. Both pins are valid full SHAs for the real v4.4.0 tags. Non-blocking note: they differ from the canonical pins in docs/security/tool-versions.lock (checkout 3d3c42e v7.0.1, setup-node 8fccf151 v7.2.0); align later or let Dependabot update them."
+    },
+    {
+      "id": "SEC-MUZ-002",
+      "repository": "Muzer",
+      "version": "2.0.0",
+      "title": "Direct response write flagged on cached cover image route",
+      "tool": "Semgrep CE 1.190.0",
+      "rule": "javascript.express.security.audit.xss.direct-response-write",
+      "severity": "low",
+      "location": "server/index.mjs:610",
+      "status": "false-positive",
+      "remediation": "None; keep the strict cover-key validation and image content type.",
+      "verification": "No code change. Evidence: the route validates req.params.key with /^c[a-f0-9]{16}$/, reads cover bytes from the local scan cache, sets the stored image Content-Type and sends a Buffer; no HTML from request input is written.",
+      "evidence": "server/index.mjs lines 604-610: key regex /^c[a-f0-9]{16}$/, cover lookup in scan.covers, res.send(Buffer.from(cover.data)).",
+      "risk_assessment": ""
+    }
+  ]
+}
