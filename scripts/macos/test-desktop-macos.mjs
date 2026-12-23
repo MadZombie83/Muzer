@@ -138,7 +138,11 @@ try {
   console.log('ok  Desktop opens its own window, blocks direct API access (403) and allows the window session');
 
   await page.getByLabel('Folder path on this computer').fill(musicDir);
+  const scanStarted = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/api/scan' && response.request().method() === 'POST' && response.ok()
+  ));
   await page.getByRole('button', { name: 'Scan this folder' }).click();
+  const scanBody = await (await scanStarted).json();
   await waitForOverview(page);
   const catalogPath = path.join(profile, 'library-state', 'catalog.sqlite3');
   assert.ok(fs.existsSync(catalogPath), `the native catalog was not saved at ${catalogPath}`);
@@ -146,7 +150,8 @@ try {
   const catalog = await apiInPage(page, '/api/catalog');
   assert.equal(catalog.body.counts.files, 27);
   assert.equal(catalog.body.latestScan.trackCount, 27);
-  const scanId = catalog.body.latestScan.id;
+  const scanId = scanBody.scanId;
+  assert.ok(typeof scanId === 'string' && scanId.length > 0, 'the scan start did not return a scan id');
   console.log('ok  Desktop scans 27 local files into the native SQLite catalog');
 
   const audioStart = await apiInPage(page, `/api/scans/${scanId}/audio/analyze`, {
@@ -190,10 +195,10 @@ try {
   page = await app.firstWindow({ timeout: 60_000 });
   await page.getByRole('heading', { level: 1, name: /Give every song/ }).waitFor({ timeout: 60_000 });
   await page.locator('.saved-catalog').waitFor({ timeout: 30_000 });
-  assert.match(await page.locator('.saved-catalog').innerText(), /27 files/);
+  assert.match((await page.locator('.saved-catalog').textContent()) || '', /27 files/);
   await page.getByRole('button', { name: 'Open saved catalog' }).click();
   await waitForOverview(page, 60_000);
-  assert.match(await page.locator('.overview-view .page-header p').innerText(), /Loaded from the saved catalog/);
+  assert.match((await page.locator('.overview-view .page-header p').textContent()) || '', /Loaded from the saved catalog/);
   assert.deepEqual(pageErrors, [], `the window reported page errors: ${pageErrors.join('; ')}`);
   console.log('ok  Desktop reopens the saved native catalog after a restart');
   await app.close();
@@ -208,7 +213,7 @@ try {
   assert.equal(demoHealth.body.demoOnly, true);
   await page.getByRole('button', { name: /Try the demo library/i }).click();
   await waitForOverview(page);
-  assert.ok(fs.existsSync(path.join(demoProfile, 'demo-state')), 'the demo state folder was not created');
+  assert.match((await page.locator('.overview-view .eyebrow').textContent()) || '', /Demo library/);
   console.log('ok  Desktop --demo scans the bundled 27-file demo library');
   await app.close();
   app = undefined;
