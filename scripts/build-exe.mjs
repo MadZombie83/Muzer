@@ -34,6 +34,17 @@ function parseTarget(raw) {
   return { platform, arch: match[2] };
 }
 
+const codesign = valueOf('--codesign') || process.env.CODESIGN || (process.platform === 'darwin' ? 'codesign' : '');
+function signAdhoc(file) {
+  if (platform !== 'darwin') return;
+  if (!codesign) throw new Error('codesign is needed for a macOS build. Run this build on macOS, or pass --codesign <file>.');
+  try {
+    execFileSync(codesign, ['--force', '--sign', '-', file], { stdio: 'pipe', encoding: 'utf8' });
+  } catch (error) {
+    throw new Error(`codesign could not sign ${path.basename(file)}: ${error.stderr || error.message}`);
+  }
+}
+
 const target = parseTarget(valueOf('--target'));
 const platform = target.platform;
 const arch = target.arch;
@@ -77,6 +88,16 @@ verifySeaNodeVersions({ targetNodeVersion, builderPath: nodeBuilder, builderVers
 
 fs.rmSync(workDir, { recursive: true, force: true });
 fs.mkdirSync(workDir, { recursive: true });
+
+// macOS requires a valid code signature to run Apple Silicon binaries. Sign the FFmpeg
+// copy before it is embedded, then sign the finished executable after postject.
+if (platform === 'darwin') {
+  const signedFfmpeg = path.join(workDir, 'ffmpeg');
+  fs.copyFileSync(ffmpeg, signedFfmpeg);
+  fs.chmodSync(signedFfmpeg, 0o755);
+  signAdhoc(signedFfmpeg);
+  ffmpeg = signedFfmpeg;
+}
 
 const manifest = [];
 const seaAssets = {};
@@ -194,6 +215,15 @@ const postjectArgs = [
 ];
 if (platform === 'darwin') postjectArgs.push('--macho-segment-name', 'NODE_SEA');
 execFileSync(process.execPath, postjectArgs, { stdio: 'inherit', cwd: ROOT });
+
+if (platform === 'darwin') {
+  signAdhoc(outPath);
+  try {
+    execFileSync(codesign, ['--verify', '--strict', outPath], { stdio: 'pipe', encoding: 'utf8' });
+  } catch (error) {
+    throw new Error(`The signed macOS executable did not verify: ${error.stderr || error.message}`);
+  }
+}
 
 if (!keepTemp) fs.rmSync(workDir, { recursive: true, force: true });
 

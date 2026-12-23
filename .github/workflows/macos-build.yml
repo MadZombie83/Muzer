@@ -1,0 +1,128 @@
+name: macOS builds
+
+on:
+  push:
+    branches: [freebuff/macos-builds]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  single-file:
+    name: Single-file Muzer (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            target: mac-arm64
+            expected_arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+            target: mac-x64
+            expected_arch: x86_64
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install npm packages
+        run: npm ci
+
+      - name: Install macOS runtime binaries
+        run: |
+          node node_modules/ffmpeg-static/install.js
+          node node_modules/electron/install.js
+          test -x node_modules/ffmpeg-static/ffmpeg
+          test -f node_modules/electron/dist/version
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Build single-file Muzer
+        run: node scripts/build-exe.mjs --target ${{ matrix.target }}
+
+      - name: Verify architecture and signature
+        run: |
+          file "release/Muzer-macOS-${{ matrix.arch }}"
+          lipo -archs "release/Muzer-macOS-${{ matrix.arch }}" | tee /tmp/muzer-archs.txt
+          grep -qw "${{ matrix.expected_arch }}" /tmp/muzer-archs.txt
+          codesign --verify --strict --verbose=2 "release/Muzer-macOS-${{ matrix.arch }}"
+
+      - name: Run packaged single-file regression
+        run: node scripts/macos/regression-macos.mjs "release/Muzer-macOS-${{ matrix.arch }}"
+
+      - name: Upload single-file Muzer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Muzer-macOS-${{ matrix.arch }}
+          path: release/Muzer-macOS-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 30
+
+  desktop:
+    name: Muzer Desktop (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            expected_arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+            expected_arch: x86_64
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install npm packages
+        run: npm ci
+
+      - name: Install macOS runtime binaries
+        run: |
+          node node_modules/ffmpeg-static/install.js
+          node node_modules/electron/install.js
+          test -x node_modules/ffmpeg-static/ffmpeg
+          test -f node_modules/electron/dist/version
+
+      - name: Build Muzer Desktop app and DMG
+        run: npm run desktop:mac
+
+      - name: Verify architecture and DMG
+        run: |
+          ls -lh "release/Muzer-Desktop-macOS-${{ matrix.arch }}.dmg"
+          lipo -archs "release/desktop-darwin/Muzer Desktop.app/Contents/MacOS/Muzer Desktop" | tee /tmp/muzer-desktop-archs.txt
+          grep -qw "${{ matrix.expected_arch }}" /tmp/muzer-desktop-archs.txt
+
+      - name: Run packaged Desktop regression
+        run: node scripts/macos/test-desktop-macos.mjs "release/Muzer-Desktop-macOS-${{ matrix.arch }}.dmg"
+
+      - name: Upload Muzer Desktop DMG
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Muzer-Desktop-macOS-${{ matrix.arch }}
+          path: release/Muzer-Desktop-macOS-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+          retention-days: 30
