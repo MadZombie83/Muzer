@@ -59,8 +59,8 @@ async function waitJobInPage(page, pathname) {
 
 async function waitForOverview(page, timeout = 120_000) {
   await page.getByRole('heading', { level: 1, name: 'Your collection, at a glance.' }).waitFor({ timeout });
-  const eyebrow = await page.locator('.overview-view .eyebrow').innerText();
-  assert.match(eyebrow, /27 files/);
+  const eyebrow = await page.locator('.overview-view .eyebrow').textContent();
+  assert.match(eyebrow || '', /27 files/);
 }
 
 async function firstBytes(filePath, count) {
