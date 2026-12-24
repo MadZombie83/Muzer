@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Bug,
   CircleHelp,
   ExternalLink,
   FileText,
@@ -23,6 +24,7 @@ interface InfoPageProps {
   version: string;
   onNavigate: (page: InfoPageName) => void;
   onClose: () => void;
+  onReportBug: () => void;
 }
 
 const TABS: Array<{ id: InfoPageName; label: string; icon: typeof CircleHelp }> = [
@@ -208,7 +210,7 @@ const HELP_TOPICS: HelpTopic[] = [
   },
 ];
 
-function HelpContent() {
+function HelpContent({ onReportBug }: { onReportBug: () => void }) {
   const [query, setQuery] = useState('');
   const normalized = query.trim().toLowerCase();
   const topics = useMemo(() => {
@@ -293,9 +295,9 @@ function HelpContent() {
           <a className="button button--primary button--small" href="https://github.com/MadZombie83/Muzer/discussions" target="_blank" rel="noopener noreferrer">
             GitHub Discussions <ExternalLink size={14} aria-hidden="true" />
           </a>
-          <a className="button button--secondary button--small" href="https://github.com/MadZombie83/Muzer/issues/new/choose" target="_blank" rel="noopener noreferrer">
-            Report a bug <ExternalLink size={14} aria-hidden="true" />
-          </a>
+          <button type="button" className="button button--secondary button--small" onClick={onReportBug}>
+            <Bug size={14} aria-hidden="true" /> Report a bug
+          </button>
           <a className="button button--secondary button--small" href="mailto:chezburbermerch@gmail.com">
             <Mail size={14} aria-hidden="true" /> Email support
           </a>
@@ -305,7 +307,7 @@ function HelpContent() {
   );
 }
 
-function AboutContent({ version, onNavigate }: { version: string; onNavigate: (page: InfoPageName) => void }) {
+function AboutContent({ version, onNavigate, onReportBug }: { version: string; onNavigate: (page: InfoPageName) => void; onReportBug: () => void }) {
   return (
     <div className="info-stack">
       <section className="info-hero info-hero--about">
@@ -325,6 +327,9 @@ function AboutContent({ version, onNavigate }: { version: string; onNavigate: (p
           <a className="button button--secondary button--small" href="mailto:chezburbermerch@gmail.com">
             <Mail size={14} aria-hidden="true" /> chezburbermerch@gmail.com
           </a>
+          <button type="button" className="button button--primary button--small" onClick={onReportBug}>
+            <Bug size={14} aria-hidden="true" /> Report a bug
+          </button>
         </div>
       </section>
 
@@ -376,6 +381,9 @@ function AboutContent({ version, onNavigate }: { version: string; onNavigate: (p
           <div className="info-actions">
             <button type="button" className="button button--secondary button--small" onClick={() => onNavigate('help')}>
               <CircleHelp size={14} aria-hidden="true" /> Open Help
+            </button>
+            <button type="button" className="button button--secondary button--small" onClick={onReportBug}>
+              <Bug size={14} aria-hidden="true" /> Report a bug
             </button>
             <a className="button button--secondary button--small" href="https://github.com/MadZombie83/Muzer/discussions" target="_blank" rel="noopener noreferrer">
               Discussions <ExternalLink size={14} aria-hidden="true" />
@@ -488,7 +496,7 @@ function LegalContent() {
   );
 }
 
-export default function InfoPage({ page, version, onNavigate, onClose }: InfoPageProps) {
+export default function InfoPage({ page, version, onNavigate, onClose, onReportBug }: InfoPageProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -568,8 +576,8 @@ export default function InfoPage({ page, version, onNavigate, onClose }: InfoPag
           })}
         </nav>
 
-        {page === 'help' && <HelpContent />}
-        {page === 'about' && <AboutContent version={version} onNavigate={onNavigate} />}
+        {page === 'help' && <HelpContent onReportBug={onReportBug} />}
+        {page === 'about' && <AboutContent version={version} onNavigate={onNavigate} onReportBug={onReportBug} />}
         {page === 'legal' && <LegalContent />}
 
         <footer className="info-page__footer">

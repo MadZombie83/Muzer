@@ -4142,6 +4142,113 @@ input:focus-visible + .radio-mark {
   margin-left: auto;
 }
 
+/* ---------- Bug report dialog ---------- */
+
+.bug-report-layer {
+  z-index: 140;
+}
+
+.bug-report-modal {
+  width: min(760px, 100%);
+}
+
+.bug-report__body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.1rem 1.5rem 1rem;
+  background: #fbfcfd;
+}
+
+.bug-report__privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.bug-report__privacy svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--positive);
+}
+
+.bug-report__label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.bug-report__notes,
+.bug-report__preview {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  padding: 0.7rem 0.8rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.bug-report__preview {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  white-space: pre;
+}
+
+.bug-report__notes:focus,
+.bug-report__preview:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.bug-report__status {
+  min-height: 1.1em;
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.bug-report__footer {
+  align-items: flex-start;
+}
+
+.bug-report__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .bug-report__body {
+    padding: 0.85rem 1rem;
+  }
+
+  .bug-report__buttons {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .bug-report__buttons .button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
 /* ---------- Export ---------- */
 
 .export-layout {

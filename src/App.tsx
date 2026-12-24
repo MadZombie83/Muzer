@@ -50,6 +50,8 @@ import TrackDrawer from './components/TrackDrawer';
 import LookupModal from './components/LookupModal';
 import InfoPage from './components/InfoPage';
 import Toasts from './components/Toasts';
+import BugReportDialog from './components/BugReportDialog';
+import { installErrorCapture } from './lib/bug-report';
 
 type Screen = 'home' | 'scanning' | 'workspace';
 
@@ -83,6 +85,7 @@ export default function App() {
   const [tapeFocusId, setTapeFocusId] = useState<string | null>(null);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
   const [lookupOpen, setLookupOpen] = useState(false);
+  const [bugReportOpen, setBugReportOpen] = useState(false);
   const [audioState, setAudioState] = useState<AudioState | null>(null);
   const [audioFailures, setAudioFailures] = useState<AudioFailure[]>([]);
   const [audioChoices, setAudioChoices] = useState<Record<string, string>>({});
@@ -104,6 +107,8 @@ export default function App() {
       .catch(() => setHealth({ ok: false, demoOnly: false, platform: 'unknown', version: '2.0.0', tapeTools: true, ffmpegTools: true, waveforms: true, converter: true, history: true }));
   }, []);
 
+  useEffect(() => installErrorCapture(), []);
+
   const openInfoPage = useCallback((page: InfoPageName) => {
     if (infoPage) window.history.replaceState({}, '', `/${page}`);
     else if (window.location.pathname !== `/${page}`) window.history.pushState({}, '', `/${page}`);
@@ -114,6 +119,13 @@ export default function App() {
     setInfoPage(null);
     if (infoPageFromPath(window.location.pathname)) window.history.replaceState({}, '', '/');
   }, []);
+
+  const bugReportOpener = useRef<HTMLElement | null>(null);
+  const openBugReport = useCallback(() => {
+    bugReportOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setBugReportOpen(true);
+  }, []);
+  const closeBugReport = useCallback(() => setBugReportOpen(false), []);
 
   useEffect(() => {
     const onPopState = () => setInfoPage(infoPageFromPath(window.location.pathname));
@@ -833,18 +845,34 @@ export default function App() {
   const hasNextAttention = needsAttentionTracks.some((track) => track.id !== activeTrackId);
 
   const infoOverlay = infoPage ? (
-    <InfoPage
-      page={infoPage}
+    <div inert={bugReportOpen ? true : undefined} aria-hidden={bugReportOpen ? true : undefined}>
+      <InfoPage
+        page={infoPage}
+        version={health?.version || '2.0.0'}
+        onNavigate={openInfoPage}
+        onClose={closeInfoPage}
+        onReportBug={openBugReport}
+      />
+    </div>
+  ) : null;
+
+  const bugReportView = screen === 'home' ? 'home' : screen === 'scanning' ? 'scanning' : view;
+  const bugReportDemo = screen === 'workspace' ? Boolean(scan?.demo) : screen === 'scanning' ? scanningDemo : Boolean(health?.demoOnly);
+  const bugOverlay = bugReportOpen ? (
+    <BugReportDialog
       version={health?.version || '2.0.0'}
-      onNavigate={openInfoPage}
-      onClose={closeInfoPage}
+      view={bugReportView}
+      demo={bugReportDemo}
+      serverPlatform={health?.platform}
+      returnFocusRef={bugReportOpener}
+      onClose={closeBugReport}
     />
   ) : null;
 
   if (screen === 'home') {
     return (
       <>
-        <div className="app-shell" inert={infoPage ? true : undefined} aria-hidden={infoPage ? true : undefined}>
+        <div className="app-shell" inert={infoPage || bugReportOpen ? true : undefined} aria-hidden={infoPage || bugReportOpen ? true : undefined}>
           <HomeScreen
             health={health}
             error={homeError}
@@ -852,9 +880,11 @@ export default function App() {
             onDemo={() => beginScan({ demo: true })}
             onOpenCatalog={openSavedCatalog}
             onOpenInfo={openInfoPage}
+            onReportBug={openBugReport}
           />
         </div>
         {infoOverlay}
+        {bugOverlay}
       </>
     );
   }
@@ -862,7 +892,7 @@ export default function App() {
   if (screen === 'scanning') {
     return (
       <>
-        <div className="app-shell" inert={infoPage ? true : undefined} aria-hidden={infoPage ? true : undefined}>
+        <div className="app-shell" inert={infoPage || bugReportOpen ? true : undefined} aria-hidden={infoPage || bugReportOpen ? true : undefined}>
           <ScanningScreen
             rootLabel={scanningLabel}
             demo={scanningDemo}
@@ -871,6 +901,7 @@ export default function App() {
           />
         </div>
         {infoOverlay}
+        {bugOverlay}
       </>
     );
   }
@@ -879,7 +910,7 @@ export default function App() {
 
   return (
     <>
-      <div className="app-shell" inert={infoPage ? true : undefined} aria-hidden={infoPage ? true : undefined}>
+      <div className="app-shell" inert={infoPage || bugReportOpen ? true : undefined} aria-hidden={infoPage || bugReportOpen ? true : undefined}>
       <div className="workspace">
         <Sidebar
           scan={scan}
@@ -891,6 +922,7 @@ export default function App() {
           captureCounts={captureCounts}
           onChangeFolder={changeFolder}
           onOpenInfo={openInfoPage}
+          onReportBug={openBugReport}
         />
         <main className="main">
           <div className="main__inner">
@@ -1041,6 +1073,7 @@ export default function App() {
       <Toasts toasts={toasts} onDismiss={dismissToast} />
       </div>
       {infoOverlay}
+      {bugOverlay}
     </>
   );
 }
