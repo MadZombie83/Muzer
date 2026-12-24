@@ -21,6 +21,8 @@ interface BugReportDialogProps {
   view: string;
   demo: boolean;
   serverPlatform?: string;
+  /** Element that opened the dialog, captured before the app shell becomes inert. */
+  returnFocusRef?: { current: HTMLElement | null };
   onClose: () => void;
 }
 
@@ -65,7 +67,7 @@ function downloadText(text: string, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function BugReportDialog({ version, view, demo, serverPlatform, onClose }: BugReportDialogProps) {
+export default function BugReportDialog({ version, view, demo, serverPlatform, returnFocusRef, onClose }: BugReportDialogProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState('');
@@ -81,7 +83,7 @@ export default function BugReportDialog({ version, view, demo, serverPlatform, o
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener = returnFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     document.body.style.overflow = 'hidden';
     closeRef.current?.focus();
 
@@ -115,9 +117,13 @@ export default function BugReportDialog({ version, view, demo, serverPlatform, o
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
-      previouslyFocused?.focus();
+      // The app shell is inert while the dialog is open. Restore focus on the
+      // next turn so the opener is interactive again.
+      window.setTimeout(() => {
+        if (opener?.isConnected) opener.focus();
+      }, 0);
     };
-  }, [onClose]);
+  }, [onClose, returnFocusRef]);
 
   const copyReport = async () => {
     try {

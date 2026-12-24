@@ -120,7 +120,11 @@ export default function App() {
     if (infoPageFromPath(window.location.pathname)) window.history.replaceState({}, '', '/');
   }, []);
 
-  const openBugReport = useCallback(() => setBugReportOpen(true), []);
+  const bugReportOpener = useRef<HTMLElement | null>(null);
+  const openBugReport = useCallback(() => {
+    bugReportOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setBugReportOpen(true);
+  }, []);
   const closeBugReport = useCallback(() => setBugReportOpen(false), []);
 
   useEffect(() => {
@@ -860,6 +864,7 @@ export default function App() {
       view={bugReportView}
       demo={bugReportDemo}
       serverPlatform={health?.platform}
+      returnFocusRef={bugReportOpener}
       onClose={closeBugReport}
     />
   ) : null;
